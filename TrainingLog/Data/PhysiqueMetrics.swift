@@ -29,6 +29,9 @@ struct BodyMassIndex {
         self.value = value
     }
 
+    /// Rounded down, so it never reads as the zone above.
+    var text: String { value.formatted(.number.precision(.fractionLength(1)).rounded(rule: .down)) }
+
     var category: Category {
         Category.allCases.first { category in
             category.upperBound.map { value < $0 } ?? true

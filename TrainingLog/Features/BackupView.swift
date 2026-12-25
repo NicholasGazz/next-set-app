@@ -47,6 +47,10 @@ struct TrainingBackup: Codable {
         let automaticBackup: AutomaticBackup?
         /// Added in 3.1.1.
         let backupWarnings: Bool?
+        /// Added in 4.2, for its new colours. `accent` and `targetTextColour` then hold the closest older ones,
+        /// as earlier versions refuse a backup with a colour they don't know.
+        let exactAccent: String?
+        let exactTargetColour: String?
 
         struct AutomaticBackup: Codable, Equatable {
             let on: Bool
@@ -67,8 +71,12 @@ struct TrainingBackup: Codable {
 
         init(_ defaults: UserDefaults) {
             appearance = defaults.string(forKey: SettingKey.appearance) ?? AppAppearance.system.rawValue
-            accent = defaults.string(forKey: SettingKey.accent) ?? AccentChoice.original.rawValue
-            targetTextColour = defaults.string(forKey: TargetTextColour.preference).flatMap(TargetTextColour.init(rawValue:)) ?? .green
+            let accentChoice = defaults.string(forKey: SettingKey.accent).flatMap(AccentChoice.init(rawValue:)) ?? .original
+            accent = accentChoice.earlier.rawValue
+            exactAccent = accentChoice == accentChoice.earlier ? nil : accentChoice.rawValue
+            let target = defaults.string(forKey: TargetTextColour.preference).flatMap(TargetTextColour.init(rawValue:)) ?? .green
+            targetTextColour = target.earlier
+            exactTargetColour = target == target.earlier ? nil : target.rawValue
             dayTileSize = defaults.string(forKey: DayTileSize.preference).flatMap(DayTileSize.init(rawValue:)) ?? .standard
             dayOrder = defaults.string(forKey: ProgrammeDayOrder.preferenceKey) ?? ""
             programme = defaults.string(forKey: SettingKey.activeProgramme) ?? ""
@@ -106,8 +114,10 @@ struct TrainingBackup: Codable {
         /// second reminder, automatic backup (whose folder isn't in the file) and the old set tracker.
         func restore(to defaults: UserDefaults, trial: Bool = AppEdition.isBesideNextSet) {
             defaults.set(appearance, forKey: SettingKey.appearance)
-            defaults.set(accent, forKey: SettingKey.accent)
-            if let targetTextColour { defaults.set(targetTextColour.rawValue, forKey: TargetTextColour.preference) }
+            defaults.set(exactAccent.flatMap(AccentChoice.init(rawValue:))?.rawValue ?? accent, forKey: SettingKey.accent)
+            if let target = exactTargetColour.flatMap(TargetTextColour.init(rawValue:)) ?? targetTextColour {
+                defaults.set(target.rawValue, forKey: TargetTextColour.preference)
+            }
             if let dayTileSize { defaults.set(dayTileSize.rawValue, forKey: DayTileSize.preference) }
             defaults.set(dayOrder, forKey: ProgrammeDayOrder.preferenceKey)
             defaults.set(programme, forKey: SettingKey.activeProgramme)

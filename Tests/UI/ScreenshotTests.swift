@@ -191,32 +191,29 @@ final class ScreenshotTests: XCTestCase {
         launch(.light)
         app.buttons["home.settings"].tap()
         guard tap(startingWith: "Look and feel") else { return }
-        for (names, start) in [(["Paper", "Butter", "Sage", "Sky", "Lilac", "Blush", "Sand"], "Original"), (["Tide", "Ember", "Plum"], "Midnight")] {
-            var place = app.buttons[start + " theme"]
-            for name in names {
+        // In the order of each row, which slides along by about one theme at a time.
+        for names in [["Midnight", "Tide", "Ember", "Plum"], ["Original", "Paper", "Sand", "Butter", "Sage", "Sky", "Lilac", "Blush"]] {
+            let row = app.buttons[names[0] + " theme"].frame.midY
+            for name in names.dropFirst() {
                 let theme = app.buttons[name + " theme"]
-                for _ in 0..<5 where !theme.isHittable {
-                    if theme.frame.minX < 0 { place.swipeRight() } else { place.swipeLeft() }
+                for _ in 0..<8 where !theme.isHittable {
+                    let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.7, dy: row))
+                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -110, dy: 0)))
                 }
                 theme.tap()
                 XCTAssertTrue(theme.isSelected, name)
                 take("Theme, \(name)")
-                place = theme
             }
         }
         for _ in 0..<6 where !app.buttons["Knurl app icon"].isHittable { app.swipeUp(velocity: .slow) }
         take("Look and feel, icons")
-        // The row of themes is still where it was left.
-        let sand = app.buttons["Sand theme"]
-        for _ in 0..<6 where !sand.isHittable { app.swipeDown() }
-        sand.tap()
         back()
         back()
-        take("Sand, Home")
+        take("Blush, Home")
         tab("Physique")
-        take("Sand, Physique")
+        take("Blush, Physique")
         tab("Stats")
-        take("Sand, Stats")
+        take("Blush, Stats")
     }
 
     // MARK: Helpers

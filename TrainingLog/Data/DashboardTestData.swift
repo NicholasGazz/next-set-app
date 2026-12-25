@@ -82,6 +82,7 @@ enum DashboardTestData {
         }
         plans.forEach { context.insert($0) }
         UserDefaults.standard.set(ProgrammeDayOrder.preference(plans), forKey: ProgrammeDayOrder.preferenceKey)
+        UserDefaults.standard.set(185.0, forKey: BodyMassIndex.heightPreference)
 
         // Mondays, Tuesdays, Thursdays and Fridays in effect: the newest workout is Pull, yesterday, so Legs is next.
         let offsets = [1: 1, 0: 2, 3: 4, 2: 6]

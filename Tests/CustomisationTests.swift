@@ -124,6 +124,29 @@ final class CustomisationTests: XCTestCase {
         XCTAssertFalse(Appearance.load(target).oldTracker)
     }
 
+    /// Versions before 4.2 refuse a whole backup if they don't know a colour in it.
+    func testABackupWithNewColoursStillOpensInEarlierVersions() throws {
+        let accents: Set = ["Original", "Mint", "Ocean", "Violet", "Amber", "Pink", "Orange", "Red", "Custom"]
+        let targets: Set = ["Green", "Blue", "Ocean", "Violet", "Amber", "Primary text", "Red"]
+        let suite = "colours-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func check(_ key: String, _ value: String) throws {
+            defaults.set(value, forKey: key)
+            let data = try JSONEncoder().encode(TrainingBackup.Preferences(defaults))
+            let written = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertTrue(accents.contains(written["accent"] as? String ?? ""), value)
+            XCTAssertTrue(targets.contains(written["targetTextColour"] as? String ?? ""), value)
+            let copy = try JSONDecoder().decode(TrainingBackup.Preferences.self, from: data)
+            XCTAssertTrue(copy.valid)
+            defaults.removeObject(forKey: key)
+            copy.restore(to: defaults)
+            XCTAssertEqual(defaults.string(forKey: key), value)
+        }
+        for accent in AccentChoice.allCases { try check(SettingKey.accent, accent.rawValue) }
+        for target in TargetTextColour.allCases { try check(TargetTextColour.preference, target.rawValue) }
+    }
+
     /// Every icon offered in Look and feel has to be in the app, or iOS refuses the change.
     @MainActor func testEveryAppIconIsInTheAppWithItsPicture() throws {
         let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any])

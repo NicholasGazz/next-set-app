@@ -16,7 +16,7 @@ struct BodyMassIndexTile: View {
             AdaptiveRow(spacing: 8, alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let bmi {
-                        Text("BMI \(bmi.value.formatted(.number.precision(.fractionLength(1))))").font(.headline).numeric()
+                        Text("BMI \(bmi.text)").font(.headline).numeric()
                         Text("\(Text(bmi.category.rawValue).foregroundStyle(bmi.category.colour).fontWeight(.semibold)). BMI can’t tell muscle from fat.")
                             .font(.footnote).foregroundStyle(DashboardStyle.secondary)
                     } else {

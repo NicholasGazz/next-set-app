@@ -52,6 +52,19 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The closest colour that versions before 4.2 have, for backups.
+    var earlier: AccentChoice {
+        switch self {
+        case .indigo, .slate, .ink: return .original
+        case .plum: return .violet
+        case .coral: return .red
+        case .gold, .bronze: return .amber
+        case .lime: return .mint
+        case .teal: return .ocean
+        case .original, .mint, .ocean, .violet, .amber, .pink, .orange, .red, .custom: return self
+        }
+    }
+
     /// Button fill behind white text.
     var fill: Color {
         if self == .custom, let rgb = Color.rgb(hex: Appearance.shared.custom.customAccent) {
@@ -129,6 +142,22 @@ enum TargetTextColour: String, Codable, CaseIterable, Identifiable {
         case .bronze: AccentChoice.bronze.accent
         case .lime: AccentChoice.lime.accent
         case .slate: AccentChoice.slate.accent
+        }
+    }
+}
+
+extension TargetTextColour {
+    /// The closest colour that versions before 4.2 have, for backups.
+    var earlier: TargetTextColour {
+        switch self {
+        case .teal: .ocean
+        case .indigo: .blue
+        case .plum: .violet
+        case .pink, .coral: .red
+        case .orange, .gold, .bronze: .amber
+        case .lime: .green
+        case .slate: .primary
+        case .green, .blue, .ocean, .violet, .amber, .primary, .red: self
         }
     }
 }

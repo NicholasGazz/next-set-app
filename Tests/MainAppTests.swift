@@ -120,6 +120,13 @@ final class MainAppTests: XCTestCase {
         XCTAssertNil(BodyMassIndex(kilograms: 96, centimetres: 0))
     }
 
+    /// 24.95 is still in the healthy range, so it can't read as 25.
+    func testBodyMassIndexNeverReadsAsTheNextZone() {
+        XCTAssertEqual(BodyMassIndex(kilograms: 99.8, centimetres: 200)?.text, "24.9")
+        XCTAssertEqual(BodyMassIndex(kilograms: 100, centimetres: 200)?.text, "25.0")
+        XCTAssertEqual(BodyMassIndex(kilograms: 73.96, centimetres: 200)?.text, "18.4")
+    }
+
     func testBodyMassIndexSaysHowFarTheZonesOnEitherSideAre() throws {
         // At 200 cm, one BMI point is 4 kg.
         let healthy = try XCTUnwrap(BodyMassIndex(kilograms: 96, centimetres: 200)).neighbours(centimetres: 200)
