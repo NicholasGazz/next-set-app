@@ -41,6 +41,27 @@ final class ScreenshotTests: XCTestCase {
         return dots.reduce(0) { $0 + Int($1) } / dots.count
     }
 
+    /// How far the small title in the bar stands out from what is behind it, as a contrast ratio.
+    private func titleContrast(_ picture: XCUIScreenshot) -> Double? {
+        guard let whole = picture.image.cgImage else { return nil }
+        let wide = Double(whole.width), high = Double(whole.height)
+        let place = CGRect(x: wide * 0.36, y: high * 0.066, width: wide * 0.28, height: high * 0.032).integral
+        guard let image = whole.cropping(to: place),
+              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                      bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let data = context.data else { return nil }
+        let dots = UnsafeRawBufferPointer(start: data, count: image.width * image.height).sorted()
+        // Most of the area is the bar, so its middle value is the background. The letters are at one end or the other.
+        func light(_ part: Double) -> Double {
+            let value = Double(dots[Int(Double(dots.count) * part)]) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let bar = light(0.5) + 0.05
+        return max(bar / (light(0.004) + 0.05), (light(0.996) + 0.05) / bar)
+    }
+
     private func photograph(_ appearance: XCUIDevice.Appearance, size: String? = nil, all: Bool = true) {
         XCUIDevice.shared.appearance = appearance
         app = XCUIApplication()
@@ -100,6 +121,7 @@ final class ScreenshotTests: XCTestCase {
         if #available(iOS 26, *), let bar, let scrolled = brightness(app.screenshot(), topOnly: true) {
             XCTAssertLessThan(abs(bar - scrolled), 20, "Photos show behind the title")
         }
+        XCTAssertGreaterThan(titleContrast(app.screenshot()) ?? 0, 4.5, "The title can't be read over the photos")
         tab("1RM")
         take("1RM")
         app.swipeUp()

@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           device=$(python3 scripts/select_simulator.py ${{ matrix.ios }})
-          xcrun simctl bootstatus "$device" -b
+          python3 scripts/start_simulator.py "$device"
           xcodebuild test -project TrainingLog.xcodeproj -scheme TrainingLog \
             -destination "platform=iOS Simulator,id=$device" -only-testing:TrainingLogTests \
             -parallel-testing-enabled NO -derivedDataPath build/simulator > build/unit-tests.log 2>&1 || true
@@ -100,7 +100,7 @@ jobs:
           if [ -z "$only" ]; then echo "Nothing to run in this part."; exit 0; fi
           echo "Running: $only"
           device=$(python3 scripts/select_simulator.py ${{ matrix.ios }})
-          xcrun simctl bootstatus "$device" -b
+          python3 scripts/start_simulator.py "$device"
           # The Mac's keyboard would stop the one on the screen from showing.
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           # iOS plays a short film about swipe typing with the first keyboard, which can hold the app up for minutes.

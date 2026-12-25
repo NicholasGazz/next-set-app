@@ -270,13 +270,15 @@ private struct ThemedPage: ViewModifier {
 }
 
 /// Puts the page's own colour behind the title from iOS 26, where content otherwise scrolls through it. For a title
-/// with two lines, and for pages with photos: over a dark one, iOS turns the title white on a bar that is still pale.
-/// It is drawn on the page, as a toolbar background turns dark when something dark scrolls under it, and hides large
-/// titles. iOS 18 keeps its blurred bar.
+/// with two lines, and for pages with photos. iOS also fades the top of the page, and turns the title white when
+/// something dark goes under that fade, whatever is drawn over it. So the fade is off here.
+/// The colour is drawn on the page, as a toolbar background turns dark when something dark scrolls under it, and
+/// hides large titles. iOS 18 keeps its blurred bar.
 private struct SolidTitleArea: ViewModifier {
     func body(content: Content) -> some View {
+        #if compiler(>=6.2)
         if #available(iOS 26, *) {
-            content.overlay {
+            content.scrollEdgeEffectHidden(true, for: .top).overlay {
                 GeometryReader { page in
                     DashboardStyle.canvas
                         .frame(height: page.safeAreaInsets.top)
@@ -288,6 +290,9 @@ private struct SolidTitleArea: ViewModifier {
         } else {
             content
         }
+        #else
+        content
+        #endif
     }
 }
 
