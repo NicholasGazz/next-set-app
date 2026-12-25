@@ -516,7 +516,6 @@ extension View {
     func toolbar<T: ToolbarContent>(@ToolbarContentBuilder content: () -> T) -> some View { Mod() }
     @_disfavoredOverload func toolbar<V: View>(@ViewBuilder content: () -> V) -> some View { Mod() }
     func toolbarBackground<S: ShapeStyle>(_ s: S, for: ToolbarPlacement...) -> some View { Mod() }
-    func toolbarColorScheme(_ s: ColorScheme?, for: ToolbarPlacement...) -> some View { Mod() }
     func toolbar(_ v: Visibility, for: ToolbarPlacement...) -> some View { Mod() }
     func tabItem<V: View>(@ViewBuilder _ l: () -> V) -> some View { Mod() }
     func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: String = "") -> some View { Mod() }
@@ -728,27 +727,3 @@ class UITextRange {}
     var endOfDocument: UITextPosition { .init() }
     func textRange(from: UITextPosition, to: UITextPosition) -> UITextRange? { nil }
 }
-
-// Temporary, for TitleTrial.swift.
-@MainActor class UIViewController: NSObject {
-    var view = UIView(), navigationController: UINavigationController?
-    init(nibName: String?, bundle: Bundle?) {}
-    required init?(coder: NSCoder) { nil }
-    func viewDidLoad() {}
-    func viewDidAppear(_ animated: Bool) {}
-}
-@MainActor class UINavigationController: UIViewController { var navigationBar = UINavigationBar() }
-enum UIUserInterfaceStyle { case light, dark }
-class UINavigationBarAppearance { var titleTextAttributes: [TitleKey: Any] = [:]; required init() {}; func copy() -> Self { self } }
-struct TitleKey: Hashable { static let foregroundColor = Self() }
-@MainActor class UINavigationBar { var standardAppearance = UINavigationBarAppearance(), overrideUserInterfaceStyle = UIUserInterfaceStyle.light }
-extension UIView { var isUserInteractionEnabled: Bool { get { true } set {} } }
-extension UIColor { static var white: UIColor { UIColor(red: 1, green: 1, blue: 1, alpha: 1) }; static var black: UIColor { UIColor(red: 0, green: 0, blue: 0, alpha: 1) } }
-extension ShapeStyle where Self == Color { static var red: Color { .init(red: 1, green: 0, blue: 0) } }
-@MainActor protocol UIViewControllerRepresentable: View {
-    associatedtype VC
-    typealias Context = Int
-    func makeUIViewController(context: Context) -> VC
-    func updateUIViewController(_ v: VC, context: Context)
-}
-extension UIViewControllerRepresentable { var body: some View { Mod() } }

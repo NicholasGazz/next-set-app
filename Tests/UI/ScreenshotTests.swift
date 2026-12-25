@@ -23,33 +23,6 @@ final class ScreenshotTests: XCTestCase {
     func testLargeText() { photograph(.light, size: "UICTContentSizeCategoryAccessibilityM") }
     func testLargestText() { photograph(.light, size: "UICTContentSizeCategoryAccessibilityXXXL", all: false) }
 
-    /// Temporary: the same page with each way of keeping its small title readable.
-    func testTitleTrial() {
-        var results: [String] = []
-        for way in ["now", "late", "own", "scheme", "style", "words"] {
-            app = XCUIApplication()
-            app.launchEnvironment["TRAINING_LOG_UI_TEST_ID"] = UUID().uuidString
-            app.launchEnvironment["TRAINING_LOG_SCREENSHOT_DATA"] = "1"
-            app.launchEnvironment["TRAINING_LOG_TITLE_TRIAL"] = way
-            app.launchArguments += ["-nextSetAppearance", "Light"]
-            app.launch()
-            XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 30))
-            tab("Physique")
-            take("\(way) 1 top")
-            let top = titleContrast(app.screenshot()) ?? 0
-            app.swipeUp()
-            take("\(way) 2 lower")
-            let lower = titleContrast(app.screenshot()) ?? 0
-            app.swipeDown()
-            app.swipeDown()
-            take("\(way) 3 top again")
-            let again = titleContrast(app.screenshot()) ?? 0
-            results.append("TRIAL passed or failed: \(way) top \(top) lower \(lower) again \(again)")
-            app.terminate()
-        }
-        XCTFail(results.joined(separator: " | "))
-    }
-
     /// Whether the picture, or only the bar at its top, is mostly dark.
     private func isDark(_ picture: XCUIScreenshot, topOnly: Bool = false) -> Bool {
         brightness(picture, topOnly: topOnly).map { $0 < 128 } ?? false
@@ -68,11 +41,15 @@ final class ScreenshotTests: XCTestCase {
         return dots.reduce(0) { $0 + Int($1) } / dots.count
     }
 
-    /// How far the small title in the bar stands out from what is behind it, as a contrast ratio.
-    private func titleContrast(_ picture: XCUIScreenshot) -> Double? {
-        guard let whole = picture.image.cgImage else { return nil }
+    /// Where the titles are, as parts of the screen.
+    private static let smallTitle = CGRect(x: 0.36, y: 0.066, width: 0.28, height: 0.032)
+    private static let largeTitle = CGRect(x: 0.03, y: 0.122, width: 0.42, height: 0.046)
+
+    /// How far a title stands out from what is behind it now, as a contrast ratio. It is 1 where there is no title.
+    private func contrast(_ part: CGRect) -> Double? {
+        guard let whole = app.screenshot().image.cgImage else { return nil }
         let wide = Double(whole.width), high = Double(whole.height)
-        let place = CGRect(x: wide * 0.36, y: high * 0.066, width: wide * 0.28, height: high * 0.032).integral
+        let place = CGRect(x: wide * part.minX, y: high * part.minY, width: wide * part.width, height: high * part.height).integral
         guard let image = whole.cropping(to: place),
               let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
                                       bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(),
@@ -89,6 +66,12 @@ final class ScreenshotTests: XCTestCase {
         return max(bar / (light(0.004) + 0.05), (light(0.996) + 0.05) / bar)
     }
 
+    /// At the top of a tab, its large title shows and its small one doesn't.
+    private func checkLargeTitle(_ page: String) {
+        XCTAssertGreaterThan(contrast(Self.largeTitle) ?? 0, 4.5, "\(page): the large title is missing")
+        XCTAssertLessThan(contrast(Self.smallTitle) ?? 9, 1.5, "\(page): the small title shows as well as the large one")
+    }
+
     private func photograph(_ appearance: XCUIDevice.Appearance, size: String? = nil, all: Bool = true) {
         XCUIDevice.shared.appearance = appearance
         app = XCUIApplication()
@@ -101,6 +84,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 30))
         XCTAssertEqual(isDark(app.screenshot()), appearance == .dark, "The pictures are in the wrong appearance")
         take("Home")
+        checkLargeTitle("Home")
         app.swipeUp()
         take("Home, lower")
         for _ in 0..<4 where !app.buttons["home.start"].isHittable { app.swipeDown() }
@@ -137,21 +121,26 @@ final class ScreenshotTests: XCTestCase {
         tab("Stats")
         _ = app.buttons["stats.chooseExercise"].waitForExistence(timeout: 6)
         take("Stats")
+        checkLargeTitle("Stats")
         app.swipeUp()
         take("Stats, lower")
         tab("Physique")
         take("Physique")
         let bar = brightness(app.screenshot(), topOnly: true)
-        XCTAssertLessThan(titleContrast(app.screenshot()) ?? 9, 1.5, "The small title shows as well as the large one")
+        checkLargeTitle("Physique")
         app.swipeUp()
         take("Physique, lower")
         // iOS 18 blurs the photos behind the title instead.
         if #available(iOS 26, *), let bar, let scrolled = brightness(app.screenshot(), topOnly: true) {
             XCTAssertLessThan(abs(bar - scrolled), 20, "Photos show behind the title")
         }
-        XCTAssertGreaterThan(titleContrast(app.screenshot()) ?? 0, 4.5, "The title can't be read over the photos")
+        XCTAssertGreaterThan(contrast(Self.smallTitle) ?? 0, 4.5, "The title can't be read over the photos")
+        for _ in 0..<3 { app.swipeDown() }
+        take("Physique, top again")
+        checkLargeTitle("Physique, back at the top")
         tab("1RM")
         take("1RM")
+        checkLargeTitle("1RM")
         app.swipeUp()
         take("1RM, lower")
         guard all else { return }

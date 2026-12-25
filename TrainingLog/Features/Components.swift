@@ -271,11 +271,13 @@ private struct ThemedPage: ViewModifier {
 
 /// Puts the page's own colour behind the title from iOS 26, where content otherwise scrolls through it. For a title
 /// with two lines, and for pages with photos. The colour is drawn on the page, as a toolbar background turns dark
-/// when something dark scrolls under it, and hides large titles.
+/// when something dark scrolls under it.
 /// iOS also turns its own small title white over a dark photo, whatever is drawn between them, so a page with photos
-/// gives its title here to have it in a fixed colour. iOS 18 keeps its blurred bar and its own title.
+/// gives its title here to have it in a fixed colour. The bar has to be the small one: iOS's large title scrolls with
+/// the page, and this colour would cover it. `PageTitle` stands in for it. iOS 18 keeps its blurred bar and titles.
 private struct SolidTitleArea: ViewModifier {
     let title: String?
+    let showsTitle: Bool
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
@@ -289,12 +291,16 @@ private struct SolidTitleArea: ViewModifier {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if let title {
                     ToolbarItem(placement: .principal) {
                         Text(title).font(.headline).lineLimit(1)
                             .foregroundStyle(scheme == .dark ? Color.white : Color.black)
+                            .opacity(showsTitle ? 1 : 0)
+                            .animation(Motion.fade, value: showsTitle)
                             .accessibilityAddTraits(.isHeader)
+                            .accessibilityHidden(!showsTitle)
                     }
                 }
             }
@@ -305,14 +311,34 @@ private struct SolidTitleArea: ViewModifier {
 }
 
 extension View {
-    func solidTitleArea(title: String? = nil) -> some View { modifier(SolidTitleArea(title: title)) }
+    func solidTitleArea(title: String? = nil, showsTitle: Bool = true) -> some View {
+        modifier(SolidTitleArea(title: title, showsTitle: showsTitle))
+    }
+}
 
-    /// For what scrolls on a page with a large title: says when that title has gone into the bar.
-    /// The bar is about 54 points under the status bar, and a large title at least 52 more, so this is between them.
-    func largeTitleGone(_ gone: Binding<Bool>) -> some View {
-        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        let line = (window?.safeAreaInsets.top ?? 47) + 75
-        return onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY < line } action: { gone.wrappedValue = $0 }
+/// The large title of a page that has a solid title area, in the place iOS puts its own. It goes first in what
+/// scrolls, and says when it has gone under the bar. Nothing on iOS 18, which shows its own.
+struct PageTitle: View {
+    let text: String
+    @Binding var gone: Bool
+    /// The first layout comes before the bar has its place, so the title counts as gone only once it has been seen.
+    @State private var seen = false
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            Text(text).font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bottom in
+                    let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+                    // The bar ends about 54 points under the status bar.
+                    let hidden = bottom < (window?.safeAreaInsets.top ?? 47) + 62
+                    if !hidden { seen = true }
+                    gone = hidden && seen
+                }
+                .padding(.top, 3.5).padding(.bottom, 2)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .topLeading)
+                .padding(.horizontal, 16)
+        }
     }
 }
 

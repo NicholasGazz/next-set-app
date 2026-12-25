@@ -45,15 +45,6 @@ private struct PhysiqueTab: View {
     @State private var error: String?
     @State private var lockProblem = false
     @State private var smallTitle = false
-    @State private var trialGone = false
-    @State private var trialSeen = false
-    private var trialTitle: String? {
-        switch TitleTrial.way {
-        case "now": smallTitle ? "Physique" : nil
-        case "late": smallTitle && trialSeen ? "Physique" : nil
-        default: nil
-        }
-    }
     private let standardPoses = ["Front", "Side", "Back"]
 
     private var poses: [String] {
@@ -76,37 +67,32 @@ private struct PhysiqueTab: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: DashboardStyle.space(14)) {
-                    if TitleTrial.way == "own" {
-                        Text("Physique").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { trialGone = $0 < TitleTrial.statusBar + 62 }
-                    }
-                    if _weights.fetchError != nil || _photos.fetchError != nil || _measurements.fetchError != nil {
-                        ReadFailure(what: "your body records", retry: readAgain)
-                    } else if weights.isEmpty {
-                        EmptyScreen(icon: "scalemass", title: "Log your first weigh-in",
-                                    detail: "After two weigh-ins on different days, you’ll see your trend here.") {
-                            Button("Log weigh-in") { weighing = true }.buttonStyle(DashboardAction())
+                VStack(spacing: 0) {
+                    PageTitle(text: "Physique", gone: $smallTitle)
+                    VStack(alignment: .leading, spacing: DashboardStyle.space(14)) {
+                        if _weights.fetchError != nil || _photos.fetchError != nil || _measurements.fetchError != nil {
+                            ReadFailure(what: "your body records", retry: readAgain)
+                        } else if weights.isEmpty {
+                            EmptyScreen(icon: "scalemass", title: "Log your first weigh-in",
+                                        detail: "After two weigh-ins on different days, you’ll see your trend here.") {
+                                Button("Log weigh-in") { weighing = true }.buttonStyle(DashboardAction())
+                            }
+                        } else {
+                            weightPanel
                         }
-                    } else {
-                        weightPanel
+                        if HealthLink.isAvailable && healthConnected && showSteps { StepsPanel(weights: weights) }
+                        photoPanel
+                        measurementPanel
+                        if Appearance.shared.custom.showBMI {
+                            BodyMassIndexTile(weight: weights.last?.kilograms)
+                        }
+                        if HealthLink.isAvailable && !healthConnected { HealthConnectPanel() }
                     }
-                    if HealthLink.isAvailable && healthConnected && showSteps { StepsPanel(weights: weights) }
-                    photoPanel
-                    measurementPanel
-                    if Appearance.shared.custom.showBMI {
-                        BodyMassIndexTile(weight: weights.last?.kilograms)
-                    }
-                    if HealthLink.isAvailable && !healthConnected { HealthConnectPanel() }
+                    .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
                 }
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
-                .largeTitleGone($smallTitle)
-                .onChange(of: smallTitle, initial: true) { _, now in if !now { trialSeen = true } }
-                .modifier(TitleTrialNumbers())
             }
             .background(DashboardStyle.canvas)
-            .solidTitleArea(title: trialTitle)
-            .modifier(TitleTrialPage(gone: trialGone))
+            .solidTitleArea(title: "Physique", showsTitle: smallTitle)
             .navigationTitle("Physique")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
