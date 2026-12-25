@@ -439,7 +439,9 @@ final class TrainingFlowTests: XCTestCase {
 
         // Choosing a folder reaches the app too. This one is refused because it's inside Next Set.
         let folder = app.buttons["backup.folder"]
-        for _ in 0..<4 where !folder.isHittable { app.swipeDown() }
+        // A row half behind the see-through title bar counts as reachable, but the tap goes to the bar.
+        let titleBar = app.navigationBars["Backup"].frame.maxY
+        for _ in 0..<4 where !folder.isHittable || folder.frame.minY < titleBar { app.swipeDown() }
         folder.tap()
         let open = app.buttons["Open"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 15))
