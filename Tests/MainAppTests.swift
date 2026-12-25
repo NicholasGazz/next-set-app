@@ -120,6 +120,23 @@ final class MainAppTests: XCTestCase {
         XCTAssertNil(BodyMassIndex(kilograms: 96, centimetres: 0))
     }
 
+    func testBodyMassIndexSaysHowFarTheZonesOnEitherSideAre() throws {
+        // At 200 cm, one BMI point is 4 kg.
+        let healthy = try XCTUnwrap(BodyMassIndex(kilograms: 96, centimetres: 200)).neighbours(centimetres: 200)
+        XCTAssertEqual(healthy.lighter?.category, .underweight)
+        XCTAssertEqual(try XCTUnwrap(healthy.lighter).kilograms, 22, accuracy: 0.0001)
+        XCTAssertEqual(healthy.heavier?.category, .overweight)
+        XCTAssertEqual(try XCTUnwrap(healthy.heavier).kilograms, 4, accuracy: 0.0001)
+        let light = try XCTUnwrap(BodyMassIndex(kilograms: 70, centimetres: 200)).neighbours(centimetres: 200)
+        XCTAssertNil(light.lighter)
+        XCTAssertEqual(light.heavier?.category, .healthy)
+        XCTAssertEqual(try XCTUnwrap(light.heavier).kilograms, 4, accuracy: 0.0001)
+        let heavy = try XCTUnwrap(BodyMassIndex(kilograms: 128, centimetres: 200)).neighbours(centimetres: 200)
+        XCTAssertEqual(heavy.lighter?.category, .overweight)
+        XCTAssertEqual(try XCTUnwrap(heavy.lighter).kilograms, 8, accuracy: 0.0001)
+        XCTAssertNil(heavy.heavier)
+    }
+
     func testWeightTrendUsesDistinctDaysAndIgnoresOlderAndFutureReadings() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))

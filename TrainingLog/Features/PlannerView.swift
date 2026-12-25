@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Program days in the order Home follows. Days aren't tied to weekdays.
+/// Program days in the order Home follows, and the weekly schedule for training by weekday instead.
 struct PlannerView: View {
     var body: some View { Rereadable { ProgramDays() } }
 }
@@ -27,6 +27,8 @@ private struct ProgramDays: View {
 
     var body: some View {
         let list = ordered
+        let weekdays = Appearance.shared.custom.week.weekdays(Set(list.map(\.id)), calendar: TrainingWeek.calendar)
+        let byWeekday = !weekdays.isEmpty
         ThemedList {
             if _plans.fetchError != nil {
                 ReadFailure(what: "your program days", retry: readAgain).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
@@ -68,7 +70,19 @@ private struct ProgramDays: View {
                 }
             } footer: {
                 if !list.isEmpty {
-                    Note("Home suggests days in this order. Tap Edit to move or delete a day. Touch and hold one to duplicate it or make a deload copy.")
+                    Note((byWeekday ? "Home suggests days from your weekly schedule, and lists them all in this order."
+                                    : "Home suggests days in this order.")
+                         + " Tap Edit to move or delete a day. Touch and hold one to duplicate it or make a deload copy.")
+                }
+            }
+            if !list.isEmpty {
+                Section {
+                    NavigationLink { WeekScheduleView() } label: {
+                        ValueRow("Weekly schedule", value: weekdays.isEmpty ? "Off" : "\(weekdays.count) \(weekdays.count == 1 ? "day" : "days") a week")
+                    }
+                    .accessibilityIdentifier("planner.week")
+                } footer: {
+                    Note("Choose which program day you do on each day of the week, such as Push on Monday and Legs on Wednesday and Friday.")
                 }
             }
         }
@@ -118,6 +132,7 @@ private struct ProgramDays: View {
                     removedIDs.insert(id)
                     dayOrder = ProgrammeDayOrder.preference(remaining)
                     Appearance.shared.custom.dayStyles[id.uuidString] = nil
+                    Appearance.shared.custom.week.remove(id)
                     deleting = nil
                     DataRevision.shared.bump()
                 } catch { failed = true }

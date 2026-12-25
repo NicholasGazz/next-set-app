@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
     CURRENT_PROJECT_VERSION: 1
-    MARKETING_VERSION: "4.1.0"
+    MARKETING_VERSION: "4.2.0"
     GENERATE_INFOPLIST_FILE: YES
 targets:
   TrainingLog:
@@ -32,7 +32,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.nicholas.nextset2
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIconOriginal
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIconOriginal AppIconTally AppIconLoadedBar AppIconKnurl AppIconBarbell AppIconMintArrows AppIconChalk AppIconCobalt AppIconIron AppIconHeavySingle AppIconPlatePlay AppIconSetStack AppIconMonogram AppIconGoalRing AppIconKnurledBar AppIconProgression
         INFOPLIST_KEY_NSCameraUsageDescription: Take private progress photos in Next Set.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Unlock your private progress photos.
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Save your weigh-ins to Apple Health.

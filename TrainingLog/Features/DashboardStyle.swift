@@ -36,6 +36,11 @@ enum DashboardStyle {
     static let litOpacity = 0.13
     static let litHexes: (UInt32, UInt32) = (0xE6EDFC, 0x24304A)
 
+    /// Under a line on a graph, fading towards the bottom.
+    static func glow(_ colour: Color) -> LinearGradient {
+        LinearGradient(colors: [colour.opacity(0.25), colour.opacity(0.03)], startPoint: .top, endPoint: .bottom)
+    }
+
     /// A corner radius scaled by the Corners setting.
     static func radius(_ base: CGFloat) -> CGFloat { (base * custom.corners.factor).rounded() }
     /// Padding or spacing scaled by the Density setting.
@@ -187,7 +192,7 @@ struct TrendPlot: View {
             } else if points.count > 1 {
                 if style == .area {
                     AreaMark(x: .value("Date", point.date), yStart: .value(unit, baseline), yEnd: .value(unit, point.value))
-                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.25), color.opacity(0.03)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(DashboardStyle.glow(color))
                 }
                 LineMark(x: .value("Date", point.date), y: .value(unit, point.value))
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))

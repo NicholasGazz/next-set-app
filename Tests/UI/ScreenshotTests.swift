@@ -73,15 +73,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     private func photograph(_ appearance: XCUIDevice.Appearance, size: String? = nil, all: Bool = true) {
-        XCUIDevice.shared.appearance = appearance
-        app = XCUIApplication()
-        app.launchEnvironment["TRAINING_LOG_UI_TEST_ID"] = UUID().uuidString
-        app.launchEnvironment["TRAINING_LOG_SCREENSHOT_DATA"] = "1"
-        // The simulator can ignore the line above, so the app is told as well.
-        app.launchArguments += ["-nextSetAppearance", appearance == .dark ? "Dark" : "Light"]
-        if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-        app.launch()
-        XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 30))
+        launch(appearance, size: size)
         XCTAssertEqual(isDark(app.screenshot()), appearance == .dark, "The pictures are in the wrong appearance")
         take("Home")
         checkLargeTitle("Home")
@@ -194,7 +186,52 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// Every theme on the page that chooses them, then a light one on the main screens.
+    func testThemes() {
+        launch(.light)
+        app.buttons["home.settings"].tap()
+        guard tap(startingWith: "Look and feel") else { return }
+        for (names, start) in [(["Paper", "Butter", "Sage", "Sky", "Lilac", "Blush", "Sand"], "Original"), (["Tide", "Ember", "Plum"], "Midnight")] {
+            var place = app.buttons[start + " theme"]
+            for name in names {
+                let theme = app.buttons[name + " theme"]
+                for _ in 0..<5 where !theme.isHittable {
+                    if theme.frame.minX < 0 { place.swipeRight() } else { place.swipeLeft() }
+                }
+                theme.tap()
+                XCTAssertTrue(theme.isSelected, name)
+                take("Theme, \(name)")
+                place = theme
+            }
+        }
+        for _ in 0..<6 where !app.buttons["Knurl app icon"].isHittable { app.swipeUp(velocity: .slow) }
+        take("Look and feel, icons")
+        // The row of themes is still where it was left.
+        let sand = app.buttons["Sand theme"]
+        for _ in 0..<6 where !sand.isHittable { app.swipeDown() }
+        sand.tap()
+        back()
+        back()
+        take("Sand, Home")
+        tab("Physique")
+        take("Sand, Physique")
+        tab("Stats")
+        take("Sand, Stats")
+    }
+
     // MARK: Helpers
+
+    private func launch(_ appearance: XCUIDevice.Appearance, size: String? = nil) {
+        XCUIDevice.shared.appearance = appearance
+        app = XCUIApplication()
+        app.launchEnvironment["TRAINING_LOG_UI_TEST_ID"] = UUID().uuidString
+        app.launchEnvironment["TRAINING_LOG_SCREENSHOT_DATA"] = "1"
+        // The simulator can ignore the line above, so the app is told as well.
+        app.launchArguments += ["-nextSetAppearance", appearance == .dark ? "Dark" : "Light"]
+        if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        app.launch()
+        XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 30))
+    }
 
     private func take(_ title: String) {
         // Let the last movement finish.

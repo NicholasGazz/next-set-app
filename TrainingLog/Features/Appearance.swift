@@ -24,7 +24,9 @@ extension Color {
 }
 
 enum AppTheme: String, Codable, CaseIterable, Identifiable {
-    case original = "Original", midnight = "Midnight", chalk = "Chalk", iron = "Iron", forest = "Forest", dusk = "Dusk"
+    case original = "Original"
+    case chalk = "Chalk", paper = "Paper", sand = "Sand", butter = "Butter", sage = "Sage", sky = "Sky", lilac = "Lilac", blush = "Blush"
+    case midnight = "Midnight", iron = "Iron", forest = "Forest", dusk = "Dusk", tide = "Tide", ember = "Ember", plum = "Plum"
     var id: Self { self }
 
     /// Canvas, surface, field and border, each as light then dark.
@@ -36,8 +38,21 @@ enum AppTheme: String, Codable, CaseIterable, Identifiable {
         case .iron: return [0x17181B, 0x17181B, 0x26282D, 0x26282D, 0x393C43, 0x393C43, 0x3B3D43, 0x3B3D43]
         case .forest: return [0x0F1A14, 0x0F1A14, 0x1B2B22, 0x1B2B22, 0x2A3F33, 0x2A3F33, 0x2E4337, 0x2E4337]
         case .dusk: return [0x15121D, 0x15121D, 0x231E2F, 0x231E2F, 0x362F45, 0x362F45, 0x3A3348, 0x3A3348]
+        case .paper: return Self.same(0xF7F7F5, 0xFFFFFF, 0xEAEAE6, 0xE1E1DC)
+        case .sand: return Self.same(0xF6F1E7, 0xFFFDF8, 0xEDE5D6, 0xE4DBC9)
+        case .butter: return Self.same(0xFBF6E2, 0xFFFEF8, 0xF0E9CE, 0xE8DFBE)
+        case .sage: return Self.same(0xEEF4EE, 0xFBFDFB, 0xDFEADF, 0xD5E2D5)
+        case .sky: return Self.same(0xEAF3FB, 0xFFFFFF, 0xDCE9F5, 0xD1E1F0)
+        case .lilac: return Self.same(0xF3F0FA, 0xFEFDFF, 0xEBE6F7, 0xDFD8EF)
+        case .blush: return Self.same(0xFBF0F2, 0xFFFDFD, 0xF4E2E6, 0xECD6DB)
+        case .tide: return Self.same(0x0B1620, 0x14232F, 0x223645, 0x263B4B)
+        case .ember: return Self.same(0x1A1210, 0x2A1E1A, 0x3E2E28, 0x43322C)
+        case .plum: return Self.same(0x1A1018, 0x2A1B27, 0x3E2B3A, 0x432F3F)
         }
     }
+
+    /// Each colour twice, for a theme that is always light or always dark.
+    private static func same(_ colours: UInt32...) -> [UInt32] { colours.flatMap { [$0, $0] } }
 
     private func colour(_ index: Int) -> Color {
         DashboardStyle.adaptive(light: hexes[index * 2], dark: hexes[index * 2 + 1])
@@ -48,40 +63,48 @@ enum AppTheme: String, Codable, CaseIterable, Identifiable {
     var field: Color { colour(2) }
     var border: Color { colour(3) }
 
-    /// Swatch colours for the theme picker, as the theme looks in use.
-    var previewCanvas: Color { Color(rgb: hexes[1]) }
-
     /// Original follows the Appearance setting; the others are always light or dark.
     var scheme: ColorScheme? {
         switch self {
         case .original: return nil
-        case .chalk: return .light
-        default: return .dark
+        case .chalk, .paper, .sand, .butter, .sage, .sky, .lilac, .blush: return .light
+        case .midnight, .iron, .forest, .dusk, .tide, .ember, .plum: return .dark
         }
     }
 
     var accent: AccentChoice {
         switch self {
-        case .original, .midnight, .chalk: return .original
+        case .original, .midnight, .chalk, .sky: return .original
         case .iron: return .orange
         case .forest: return .mint
-        case .dusk: return .violet
+        case .dusk, .lilac: return .violet
+        case .paper: return .ink
+        case .sand: return .bronze
+        case .butter: return .amber
+        case .sage: return .teal
+        case .blush: return .pink
+        case .tide: return .ocean
+        case .ember: return .coral
+        case .plum: return .plum
         }
     }
 
     var highlight: HighlightChoice {
         switch self {
-        case .original, .midnight, .chalk: return .mint
-        case .iron: return .gold
-        case .forest: return .lime
-        case .dusk: return .pink
+        case .original, .midnight, .chalk, .paper, .blush: return .mint
+        case .iron, .ember, .sand: return .gold
+        case .forest, .butter, .sage: return .lime
+        case .dusk, .lilac, .plum: return .pink
+        case .sky, .tide: return .teal
         }
     }
 }
 
 /// The colour for progress: Up next, finished sets, trained days.
 enum HighlightChoice: String, Codable, CaseIterable, Identifiable {
-    case mint = "Mint", blue = "Blue", gold = "Gold", lime = "Lime", pink = "Pink", ocean = "Ocean", white = "White"
+    case mint = "Mint", teal = "Teal", ocean = "Ocean", blue = "Blue", indigo = "Indigo", violet = "Violet", plum = "Plum"
+    case pink = "Pink", coral = "Coral", orange = "Orange", gold = "Gold", bronze = "Bronze", lime = "Lime"
+    case slate = "Slate", white = "White"
     var id: Self { self }
 
     var colour: Color { DashboardStyle.adaptive(hexes) }
@@ -96,6 +119,14 @@ enum HighlightChoice: String, Codable, CaseIterable, Identifiable {
         case .pink: return (0xA83270, 0xF285B6)
         case .ocean: return (0x005A77, 0x79D8F2)
         case .white: return (0x1A1B1F, 0xFFFFFF)
+        case .teal: return AccentChoice.teal.hexes
+        case .indigo: return AccentChoice.indigo.hexes
+        case .violet: return AccentChoice.violet.hexes
+        case .plum: return AccentChoice.plum.hexes
+        case .coral: return AccentChoice.coral.hexes
+        case .orange: return AccentChoice.orange.hexes
+        case .bronze: return AccentChoice.bronze.hexes
+        case .slate: return AccentChoice.slate.hexes
         }
     }
 }
@@ -301,6 +332,8 @@ struct CustomSettings: Codable, Equatable {
     var tileDetails: [TileDetail] = [.exercises, .sets, .lastDate, .nextBadge]
     var dayStyles: [String: DayStyle] = [:]
     var weekStartsSunday = false
+    /// Added in 4.2: a program day for each weekday, instead of the days in order.
+    var week = WeekSchedule()
     var weeklyGoal = 4
     var showLast = true
     var showBest = true
@@ -342,6 +375,7 @@ struct CustomSettings: Codable, Equatable {
         tileDetails = value(.tileDetails, base.tileDetails)
         dayStyles = value(.dayStyles, base.dayStyles)
         weekStartsSunday = value(.weekStartsSunday, base.weekStartsSunday)
+        week = value(.week, base.week)
         weeklyGoal = min(max(value(.weeklyGoal, base.weeklyGoal), 1), 14)
         showLast = value(.showLast, base.showLast)
         showBest = value(.showBest, base.showBest)

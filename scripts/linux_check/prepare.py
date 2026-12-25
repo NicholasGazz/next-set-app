@@ -19,7 +19,7 @@ def convert(text):
 
 # Tests that touch these need an iPhone or the simulator, so they only run in Xcode.
 NEEDS_IPHONE = re.compile(r"BackupArchive|BackupFolder|ProtectedBackup|AppSigning|UIGraphics|UIColor|ProgressPhotoImage|TrainingStore\.open|url: |"
-                          r"rollback|CGImage|HealthLink|documentsDirectory"
+                          r"rollback|CGImage|UIImage\(named|HealthLink|documentsDirectory"
                           # The exercise list is downloaded by the Xcode build.
                           r"|ExerciseCatalogue|muscle: \"[a-z]|testWorkoutPrefill")
 

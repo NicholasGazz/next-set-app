@@ -310,7 +310,17 @@ struct StepsPanel: View {
 
     private func weightGraph(_ history: StepHistory) -> some View {
         let ticks = history.weightTicks
+        let base = ticks.first ?? 0
         return Chart {
+            if Appearance.shared.custom.chartStyle != .line {
+                ForEach(history.bars) { bar in
+                    if let kilograms = bar.kilograms {
+                        AreaMark(x: .value("Day", Double(bar.id)), yStart: .value("Lowest, kg", base), yEnd: .value("kg", kilograms))
+                            .foregroundStyle(DashboardStyle.glow(weightColour))
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
             ForEach(history.bars) { bar in
                 if let kilograms = bar.kilograms {
                     LineMark(x: .value("Day", Double(bar.id)), y: .value("kg", kilograms))
@@ -324,7 +334,7 @@ struct StepsPanel: View {
             line()
         }
         .chartXScale(domain: -0.5...(Double(history.bars.count) - 0.5))
-        .chartYScale(domain: (ticks.first ?? 0)...(ticks.last ?? 1))
+        .chartYScale(domain: base...(ticks.last ?? 1))
         .chartXAxis(.hidden)
         .chartYAxis { axis(ticks) { $0.kilogramText } }
         .chartTextSize()

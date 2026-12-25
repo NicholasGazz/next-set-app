@@ -387,9 +387,25 @@ private struct WeightHistoryChart: View {
         Text(date, format: .dateTime.day().month(.abbreviated)).foregroundStyle(DashboardStyle.secondary).fixedSize()
     }
 
+    /// The weigh-ins, averages and goal, with room above and below. The glow needs a fixed line to stand on.
+    private var scale: ClosedRange<Double> {
+        let values = weights.map(\.kilograms) + averages + (targetWeight > 0 ? [targetWeight] : [])
+        let low = values.min() ?? 0, high = values.max() ?? 1
+        let room = max((high - low) * 0.14, 0.5)
+        return max(0, low - room)...(high + room)
+    }
+
     var body: some View {
         let selected = selectedWeightID.flatMap { positions[$0] }
+        let domain = scale
         Chart {
+            if averages.count > 1 && Appearance.shared.custom.chartStyle != .line {
+                ForEach(averageMarks, id: \.self) { i in
+                    AreaMark(x: .value("Date", weights[i].recordedAt), yStart: .value("Lowest, kg", domain.lowerBound),
+                             yEnd: .value("Average, kg", averages[i]))
+                        .foregroundStyle(DashboardStyle.glow(accent.accent))
+                }
+            }
             if let selected {
                 RuleMark(x: .value("Selected date", weights[selected].recordedAt))
                     .foregroundStyle(DashboardStyle.secondary).lineStyle(StrokeStyle(dash: [3, 3]))
@@ -413,7 +429,7 @@ private struct WeightHistoryChart: View {
                     .symbolSize(70).foregroundStyle(accent.accent)
             }
         }
-        .chartYScale(domain: .automatic(includesZero: false))
+        .chartYScale(domain: domain)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                 AxisGridLine(stroke: StrokeStyle(dash: [4, 4])).foregroundStyle(DashboardStyle.border)

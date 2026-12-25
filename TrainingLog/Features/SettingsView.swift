@@ -89,7 +89,7 @@ struct SettingsView: View {
                 ListHeading("About")
             } footer: {
                 VStack(spacing: 10) {
-                    if AppEdition.isTrial {
+                    if AppEdition.isBesideNextSet {
                         Note("Next Set 2 is signed with its own ID, so App signing says it doesn’t match. That’s expected. Nothing you log here reaches Next Set, or the other way round.")
                     }
                     Text("Made by Nicholas").font(.footnote).foregroundStyle(DashboardStyle.secondary).frame(maxWidth: .infinity)

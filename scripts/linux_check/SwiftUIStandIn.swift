@@ -442,6 +442,7 @@ extension View {
     func contentShape<S: Shape>(_ s: S) -> some View { Mod() }
     func opacity(_ o: Double) -> some View { Mod() }
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View { Mod() }
+    func hidden() -> some View { Mod() }
     func position(x: CGFloat = 0, y: CGFloat = 0) -> some View { Mod() }
     func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some View { Mod() }
     func rotationEffect(_ a: Angle) -> some View { Mod() }

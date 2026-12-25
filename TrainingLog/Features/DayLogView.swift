@@ -375,33 +375,49 @@ struct DayLogView: View {
                 .accessibilityLabel("Note for \(card.movement.name)")
         }
         if !card.ended {
-            AdaptiveRow(spacing: textSize.isAccessibilitySize ? 0 : 20) {
-                Button {
-                    undo = nil
-                    withAnimation(Motion.save(reduceMotion)) { sheet.addRow(to: card.id) }
-                } label: {
-                    Label("Add set", systemImage: "plus").frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Add set to \(card.movement.name)")
-                .accessibilityIdentifier("day.addSet")
-                if !noted {
-                    Button {
-                        noting = card.id
-                        // The field has to be on screen before it can take the keyboard.
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(60))
-                            focusedNote = card.id
-                        }
-                    } label: {
-                        Label("Add note", systemImage: "square.and.pencil").frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Add note to \(card.movement.name)")
-                    .accessibilityIdentifier("day.addNote")
-                }
+            let extra = card.rows.last { card.isExtra($0) && !$0.saved }
+            // Side by side, or stacked when the text is too large for that.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: extra == nil ? 20 : 14) { footerButtons(card, extra: extra, noted: noted) }
+                VStack(alignment: .leading, spacing: 0) { footerButtons(card, extra: extra, noted: noted) }
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(accent.accent)
             .buttonStyle(PressStyle())
+        }
+    }
+
+    @ViewBuilder
+    private func footerButtons(_ card: DayCard, extra: DayRow?, noted: Bool) -> some View {
+        Button {
+            undo = nil
+            withAnimation(Motion.save(reduceMotion)) { sheet.addRow(to: card.id) }
+        } label: {
+            Label("Add set", systemImage: "plus").frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Add set to \(card.movement.name)")
+        .accessibilityIdentifier("day.addSet")
+        if let extra {
+            Button { remove(extra) } label: {
+                Label("Remove set", systemImage: "minus").frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .foregroundStyle(DashboardStyle.destructive)
+            .accessibilityLabel("Remove the extra set from \(card.movement.name)")
+            .accessibilityIdentifier("day.removeSet")
+        }
+        if !noted {
+            Button {
+                noting = card.id
+                // The field has to be on screen before it can take the keyboard.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(60))
+                    focusedNote = card.id
+                }
+            } label: {
+                Label("Add note", systemImage: "square.and.pencil").frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Add note to \(card.movement.name)")
+            .accessibilityIdentifier("day.addNote")
         }
     }
 
@@ -697,11 +713,7 @@ struct DayLogView: View {
                 }
             }
             if card.isExtra(row) && !row.saved {
-                Button("Remove this set", systemImage: "minus.circle", role: .destructive) {
-                    focused = nil
-                    undo = nil
-                    sheet.removeRow(row.id)
-                }
+                Button("Remove this set", systemImage: "minus.circle", role: .destructive) { remove(row) }
             }
         } label: {
             if stacked {
@@ -897,6 +909,13 @@ struct DayLogView: View {
             undo = nil
             sheet.edit(row.id) { $0 = set }
         }
+    }
+
+    /// Takes away an extra set that was added for today and never saved.
+    private func remove(_ row: DayRow) {
+        focused = nil
+        undo = nil
+        withAnimation(Motion.save(reduceMotion)) { sheet.removeRow(row.id) }
     }
 
     private func delete(_ row: DayRow) {

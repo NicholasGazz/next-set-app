@@ -165,7 +165,15 @@ final class TrainingFlowTests: XCTestCase {
         reveal(app.buttons["programme.day.Push day"]).tap()
         XCTAssertTrue(app.buttons["day.exerciseMenu"].firstMatch.waitForExistence(timeout: 6))
         app.buttons["day.addSet"].firstMatch.tap()
-        XCTAssertTrue(anything(containing: "Extra set, today only").waitForExistence(timeout: 4))
+        let extra = anything(containing: "Extra set, today only")
+        XCTAssertTrue(extra.waitForExistence(timeout: 4))
+        screenshot("Extra set")
+        // Added by mistake, so it's taken away again.
+        reveal(app.buttons["day.removeSet"].firstMatch).tap()
+        waitUntilGone(extra)
+        XCTAssertFalse(app.buttons["day.removeSet"].exists, "The planned sets can’t be removed here")
+        app.buttons["day.addSet"].firstMatch.tap()
+        XCTAssertTrue(extra.waitForExistence(timeout: 4))
         app.buttons["day.exerciseMenu"].firstMatch.tap()
         app.buttons["Swap exercise"].tap()
         choose("Leg Press")
@@ -298,6 +306,10 @@ final class TrainingFlowTests: XCTestCase {
         app.buttons["sheet.save"].tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "182.5"), object: height)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 6), .completed)
+        // The zones each side of a BMI in the healthy range.
+        XCTAssertTrue(anything(containing: "kg lighter").waitForExistence(timeout: 6))
+        XCTAssertTrue(anything(containing: "kg heavier").exists)
+        screenshot("BMI")
 
         app.tabBars.buttons["Home"].tap()
         app.buttons["home.settings"].tap()
@@ -542,10 +554,71 @@ final class TrainingFlowTests: XCTestCase {
 
     func testSkippingADayCanBeUndone() {
         XCTAssertTrue(app.buttons["Start Leg day"].waitForExistence(timeout: 6))
+        let strip = app.descendants(matching: .any)["home.dayStrip"].firstMatch
+        XCTAssertEqual(strip.label, "Leg day, 1 of 3")
         app.buttons["Skip"].tap()
         XCTAssertTrue(app.buttons["Start Pull day"].waitForExistence(timeout: 6))
+        XCTAssertEqual(strip.label, "Pull day, 2 of 3")
+        screenshot("Skipped")
         app.buttons["home.undoSkip"].tap()
         XCTAssertTrue(app.buttons["Start Leg day"].waitForExistence(timeout: 6))
+        XCTAssertEqual(strip.label, "Leg day, 1 of 3")
+    }
+
+    func testChoosingADayForEachWeekday() {
+        openSettings("Program days")
+        XCTAssertTrue(reveal(app.buttons["planner.week"].firstMatch).label.contains("Off"))
+        app.buttons["planner.week"].firstMatch.tap()
+        let on = app.switches["week.on"].firstMatch
+        XCTAssertTrue(on.waitForExistence(timeout: 6))
+        on.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let today = Calendar.current.component(.weekday, from: .now)
+        // In order, Leg day would be first.
+        for (weekday, day) in [(today, "Push day"), (today % 7 + 1, "Leg day"), ((today + 1) % 7 + 1, "Push day")] {
+            reveal(app.buttons["week.day.\(weekday)"].firstMatch).tap()
+            let choice = app.buttons[day].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 6))
+            choice.tap()
+            XCTAssertTrue(app.buttons.matching(identifier: "week.day.\(weekday)")
+                .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", day, day)).firstMatch.waitForExistence(timeout: 6))
+        }
+        screenshot("Weekly schedule")
+
+        relaunch()
+        XCTAssertTrue(app.buttons["Start Push day"].waitForExistence(timeout: 6))
+        XCTAssertTrue(anything(containing: "Today").exists)
+        screenshot("Home by weekday")
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.buttons["Start Leg day"].waitForExistence(timeout: 6))
+        XCTAssertTrue(anything(containing: "Tomorrow").exists)
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.buttons["Start Push day"].waitForExistence(timeout: 6))
+        // After the last one it comes back to today.
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(anything(containing: "Today").waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Start Push day"].exists)
+    }
+
+    func testChangingTheAppIcon() {
+        openSettings("Look and feel")
+        let tally = reveal(app.buttons["Tally app icon"])
+        screenshot("App icons")
+        XCTAssertFalse(tally.isSelected)
+        tally.tap()
+        // iOS says the icon changed. Which app shows the message depends on the iOS version.
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<10 where !tally.isSelected {
+            if let ok = [app.alerts.buttons["OK"], phone.alerts.buttons["OK"]].first(where: \.exists) { ok.tap() }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertTrue(tally.isSelected)
+        XCTAssertFalse(app.buttons["Blue ring app icon"].isSelected)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1.5)
+        let home = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        home.name = "Icon on the Home Screen"
+        home.lifetime = .keepAlways
+        add(home)
     }
 
     func testCorrectingAPastWorkoutFromTheCalendar() {

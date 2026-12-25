@@ -5,7 +5,7 @@ enum SecretMode {
     static let preference = "nextSetSecretMode"
 }
 
-/// Picks the day to suggest on Home. Days follow the saved order, never weekdays.
+/// Picks the day to suggest on Home when days follow the saved order. `WeekSchedule` does it by weekday.
 enum UpNext {
     static let skipKey = "homeUpNextSkip"
 
@@ -190,6 +190,7 @@ private struct HomeTab: View {
     @AppStorage(ProgrammeDayOrder.preferenceKey) private var dayOrder = ""
     @AppStorage(DayTileSize.preference) private var tileSize: DayTileSize = .standard
     @AppStorage(UpNext.skipKey) private var skipRaw = ""
+    @AppStorage(WeekSchedule.skipKey) private var weekSkip = 0.0
     @State private var summary = HomeSummary()
     @State private var lines: [UpNextLine] = []
     /// The numbers have been read, so "Not done yet" is known to be true.
@@ -206,6 +207,21 @@ private struct HomeTab: View {
     private struct Skip: Equatable {
         let title: String
         let before: String
+        let weekBefore: Double
+    }
+
+    /// The suggested day and where it sits among the others.
+    private struct Suggestion {
+        let plan: TrainingPlan
+        /// A name for each part of the bar: the days in order, or the training days of the week.
+        let names: [String]
+        let index: Int
+        /// "Day 1 of 3", or "Tomorrow" when days are chosen by weekday.
+        let place: String
+        let canSkip: Bool
+        /// Only when days are chosen by weekday.
+        var slot: WeekSchedule.Slot?
+        var upcoming: [WeekSchedule.Slot] = []
     }
 
     private struct ReloadKey: Equatable {
@@ -248,8 +264,8 @@ private struct HomeTab: View {
 
     var body: some View {
         let ordered = ProgrammeDayOrder.ordered(plans, preference: dayOrder)
-        let nextID = UpNext.next(ordered.map(\.id), lastLogged: summary.lastLogged, skipped: UpNext.decode(skipRaw))
-        let next = ordered.first { $0.id == nextID }
+        let next = suggestion(ordered)
+        let nextID = next?.plan.id
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DashboardStyle.space(14)) {
@@ -295,8 +311,8 @@ private struct HomeTab: View {
                     unreadable = false
                 } catch { unreadable = true }
             }
-            .task(id: LinesKey(plan: nextID, changedAt: next?.movements, revision: DataRevision.shared.value, day: today)) {
-                lines = next.flatMap { try? UpNextLine.load($0, in: context) } ?? []
+            .task(id: LinesKey(plan: nextID, changedAt: next?.plan.movements, revision: DataRevision.shared.value, day: today)) {
+                lines = next.flatMap { try? UpNextLine.load($0.plan, in: context) } ?? []
             }
             // The bar stays until something else changes: a set is saved, or the days are edited.
             .onChange(of: DataRevision.shared.value) { withAnimation(Motion.bar(reduceMotion)) { skipped = nil } }
@@ -314,14 +330,14 @@ private struct HomeTab: View {
     }
 
     @ViewBuilder
-    private func card(_ row: [HomeCard], ordered: [TrainingPlan], next: TrainingPlan?) -> some View {
+    private func card(_ row: [HomeCard], ordered: [TrainingPlan], next: Suggestion?) -> some View {
         switch row[0] {
         case .upNext:
-            if let next { upNextCard(next, ordered: ordered) }
+            if let next { upNextCard(next) }
         case .weeklyGoal, .quickStats, .thisWeek: weekCard(row)
         case .bodyWeight: weightCard
         case .latestRecord: recordCard
-        case .allDays: allDays(ordered, nextID: next?.id)
+        case .allDays: allDays(ordered, nextID: next?.plan.id)
         case .progress: ProgressCard(day: today)
         }
     }
@@ -333,7 +349,7 @@ private struct HomeTab: View {
             NavigationLink("Restore a backup") { BackupView() }
                 .buttonStyle(DashboardAction(primary: false))
                 .accessibilityIdentifier("home.restore")
-            if AppEdition.isTrial {
+            if AppEdition.isBesideNextSet {
                 Text("This is a separate app, so it starts empty. To bring your training over, open Next Set, export a backup from Settings, Backup, then restore that file here. Next Set keeps its own copy.")
                     .font(.footnote).foregroundStyle(DashboardStyle.secondary).padding(.top, 6)
             }
@@ -342,36 +358,61 @@ private struct HomeTab: View {
 
     // MARK: Up next
 
-    private func upNextCard(_ plan: TrainingPlan, ordered: [TrainingPlan]) -> some View {
+    /// The day for today from the weekly schedule if there is one, otherwise the next one in order.
+    private func suggestion(_ ordered: [TrainingPlan]) -> Suggestion? {
+        let calendar = TrainingWeek.calendar
+        let ids = Set(ordered.map(\.id))
+        let skipped = weekSkip > 0 ? Date(timeIntervalSince1970: weekSkip) : nil
+        let upcoming = custom.week.upcoming(ids, logged: summary.lastByPlan, skipped: skipped, now: today, calendar: calendar)
+        if let slot = WeekSchedule.next(upcoming, skipped: skipped), let plan = ordered.first(where: { $0.id == slot.planID }) {
+            let days = custom.week.weekdays(ids, calendar: calendar)
+            return Suggestion(plan: plan, names: days.map { String(WeekScheduleView.names[$0 - 1].prefix(3)) },
+                              index: days.firstIndex(of: calendar.component(.weekday, from: slot.date)) ?? 0,
+                              place: name(slot.date, calendar: calendar), canSkip: upcoming.count > 1, slot: slot, upcoming: upcoming)
+        }
+        let nextID = UpNext.next(ordered.map(\.id), lastLogged: summary.lastLogged, skipped: UpNext.decode(skipRaw))
+        guard let index = ordered.firstIndex(where: { $0.id == nextID }) else { return nil }
+        return Suggestion(plan: ordered[index], names: ordered.map(\.title), index: index,
+                          place: ordered.count > 1 ? "Day \(index + 1) of \(ordered.count)" : "", canSkip: ordered.count > 1)
+    }
+
+    private func name(_ date: Date, calendar: Calendar) -> String {
+        let day = WeekScheduleView.names[calendar.component(.weekday, from: date) - 1]
+        switch calendar.dateComponents([.day], from: today, to: date).day ?? 0 {
+        case ...0: return "Today"
+        case 1: return "Tomorrow"
+        case 2..<7: return day
+        default: return "Next \(day)"
+        }
+    }
+
+    private func upNextCard(_ next: Suggestion) -> some View {
+        let plan = next.plan
         let stored = try? plan.items()
         let sets = (stored ?? []).reduce(0) { $0 + $1.sets }
-        let position = (ordered.firstIndex { $0.id == plan.id } ?? 0) + 1
         return Panel {
-            if textSize.isAccessibilitySize {
-                Text(ordered.count > 1 ? "Up next, day \(position) of \(ordered.count)" : "Up next")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(accent.accent)
-            } else {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Up next").font(.footnote.weight(.semibold)).foregroundStyle(accent.accent)
-                    Spacer(minLength: 8)
-                    if ordered.count > 1 {
-                        Text("Day \(position) of \(ordered.count)").font(.footnote).foregroundStyle(DashboardStyle.secondary)
-                    }
+            AdaptiveRow(spacing: 2, alignment: .firstTextBaseline) {
+                Text("Up next").font(.footnote.weight(.semibold)).foregroundStyle(accent.accent)
+                FillingSpace()
+                if !next.place.isEmpty {
+                    Text(next.place).font(.footnote).foregroundStyle(DashboardStyle.secondary)
+                        .contentTransition(.opacity)
                 }
-                .accessibilityElement(children: .combine)
             }
+            .accessibilityElement(children: .combine)
             VStack(alignment: .leading, spacing: 2) {
                 Text(plan.title).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Text(stored == nil ? "Couldn’t read this day’s exercises" : nextMeta(sets: sets, last: summary.lastByPlan[plan.id])).font(.subheadline).foregroundStyle(DashboardStyle.secondary)
             }
             .padding(.top, -6)
+            if next.names.count > 1 { DayStrip(names: next.names, current: next.index) }
             if !lines.isEmpty && !textSize.isAccessibilitySize { exerciseLines }
             AdaptiveRow(spacing: 8) {
                 Button("Start \(plan.title)") { openedDay = plan }
                     .buttonStyle(DashboardAction())
                     .accessibilityIdentifier("home.start")
-                if ordered.count > 1 {
-                    Button("Skip") { skip(plan) }
+                if next.canSkip {
+                    Button("Skip") { skip(next) }
                         .buttonStyle(DashboardAction(primary: false))
                         .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 96)
                         .accessibilityHint("Suggests the following day instead")
@@ -404,16 +445,21 @@ private struct HomeTab: View {
         return count + ", " + (last.map { "last done " + $0.formatted(.relative(presentation: .named).locale(.australian)) } ?? "not done yet")
     }
 
-    private func skip(_ plan: TrainingPlan) {
+    private func skip(_ next: Suggestion) {
         withAnimation(Motion.bar(reduceMotion)) {
-            skipped = Skip(title: plan.title, before: skipRaw)
-            skipRaw = UpNext.encode(UpNext.Mark(planID: plan.id, date: .now))
+            skipped = Skip(title: next.plan.title, before: skipRaw, weekBefore: weekSkip)
+            if let slot = next.slot {
+                weekSkip = WeekSchedule.skipping(slot, of: next.upcoming)?.timeIntervalSince1970 ?? 0
+            } else {
+                skipRaw = UpNext.encode(UpNext.Mark(planID: next.plan.id, date: .now))
+            }
         }
     }
 
     private func undoSkip(_ skip: Skip) {
         withAnimation(Motion.bar(reduceMotion)) {
             skipRaw = skip.before
+            weekSkip = skip.weekBefore
             skipped = nil
         }
     }
@@ -617,6 +663,48 @@ private struct HomeTab: View {
     }
 }
 
+/// One part for each day, with the suggested one filled. Skip slides the fill along to the next.
+private struct DayStrip: View {
+    let names: [String]
+    let current: Int
+    @Environment(\.appAccent) private var accent
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { space in
+                let gap: CGFloat = names.count > 10 ? 3 : 6
+                let width = max(0, (space.size.width - gap * CGFloat(names.count - 1)) / CGFloat(names.count))
+                ZStack(alignment: .leading) {
+                    HStack(spacing: gap) {
+                        ForEach(names.indices, id: \.self) { _ in Capsule().fill(DashboardStyle.field) }
+                    }
+                    Capsule().fill(accent.accent).frame(width: width).offset(x: CGFloat(current) * (width + gap))
+                }
+            }
+            .frame(height: 6)
+            // Names only if every one fits under its own part.
+            if names.count <= 7 { ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(names.indices, id: \.self) { index in
+                        ZStack {
+                            ForEach(names.indices, id: \.self) { Text(names[$0]).hidden() }
+                            Text(names[index]).foregroundStyle(index == current ? accent.accent : DashboardStyle.secondary)
+                        }
+                        .fixedSize()
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.top, 5)
+                Color.clear.frame(height: 0)
+            } }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(names.indices.contains(current) ? "\(names[current]), \(current + 1) of \(names.count)" : "")
+        .accessibilityIdentifier("home.dayStrip")
+    }
+}
+
 private struct DayOrderEditor: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(ProgrammeDayOrder.preferenceKey) private var dayOrder = ""
@@ -633,7 +721,8 @@ private struct DayOrderEditor: View {
                     ForEach(plans) { plan in Text(plan.title) }
                         .onMove { plans.move(fromOffsets: $0, toOffset: $1) }
                 } footer: {
-                    Note("Up next follows this order after the last day you logged.")
+                    Note(Appearance.shared.custom.week.on ? "All days shows this order. Up next follows your weekly schedule, in Settings, Program days."
+                                                          : "Up next follows this order after the last day you logged.")
                 }
             }
             .environment(\.editMode, .constant(.active))

@@ -7,7 +7,7 @@ import Observation
     static func folder() async -> URL? { nil }
     nonisolated static func discard(_ url: URL) {}
 }
-enum AppSigning: String { case matches = "Matches"; static let current = AppSigning.matches }
+enum AppSigning: String { case matches = "Matches", unknown = "Not found"; static let current = AppSigning.unknown }
 enum BackupArchive {
     static let photoLimit = 64 * 1024 * 1024
     struct StagedPhoto { let id: UUID, date: Date, pose: String, kg: Double?, file: URL }

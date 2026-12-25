@@ -1,7 +1,7 @@
 import XCTest
 @testable import TrainingLog
 
-/// Small text needs 4.5:1 against whatever is behind it, in light and dark and in all six themes.
+/// Small text needs 4.5:1 against whatever is behind it, in light and dark and in every theme.
 final class ReadabilityTests: XCTestCase {
     private func parts(_ rgb: UInt32) -> [Double] { [16, 8, 0].map { Double((rgb >> $0) & 255) / 255 } }
 
@@ -23,7 +23,7 @@ final class ReadabilityTests: XCTestCase {
     /// Every look a theme can have: its name, whether it is dark, then canvas, card and field.
     private var looks: [(name: String, dark: Bool, backs: [(name: String, colour: UInt32)])] {
         AppTheme.allCases.flatMap { theme in
-            let dark = theme == .original ? [false, true] : [theme != .chalk]
+            let dark = theme.scheme.map { [$0 == .dark] } ?? [false, true]
             return dark.map { dark in
                 ("\(theme.rawValue) \(dark ? "dark" : "light")", dark,
                  zip(["background", "card", "field"], 0..<3).map { ($0, theme.hexes[$1 * 2 + (dark ? 1 : 0)]) })
@@ -58,6 +58,14 @@ final class ReadabilityTests: XCTestCase {
                 check(pick(DashboardStyle.secondaryHexes, look.dark), on: lit, "secondary on \(accent.rawValue) lit row, \(look.name)")
             }
         }
+    }
+
+    /// The checks above trust the theme to say whether it's light or dark.
+    func testAThemeLooksAsLightOrDarkAsItSays() {
+        for look in looks {
+            for back in look.backs { XCTAssertEqual(brightness(parts(back.colour)) < 0.2, look.dark, "\(look.name) \(back.name)") }
+        }
+        XCTAssertGreaterThanOrEqual(AppTheme.allCases.filter { $0.scheme == .light }.count, 8)
     }
 
     func testWhiteCanBeReadOnEveryFilledButtonAndTicksOnEveryDoneColour() {

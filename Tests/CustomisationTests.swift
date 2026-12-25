@@ -71,6 +71,7 @@ final class CustomisationTests: XCTestCase {
         settings.corners = .round
         settings.dayStyles = [UUID().uuidString: DayStyle(colour: .pink, icon: "flame.fill")]
         settings.homeCards.reverse()
+        settings.week = WeekSchedule(on: true, days: [2: UUID(), 6: UUID()])
         defaults.set(try JSONEncoder().encode(settings), forKey: Appearance.key)
 
         let bytes = try JSONEncoder().encode(TrainingBackup.Preferences(defaults))
@@ -121,6 +122,22 @@ final class CustomisationTests: XCTestCase {
         XCTAssertEqual(target.double(forKey: BodyMassIndex.heightPreference), 182)
         XCTAssertEqual(Appearance.load(target).theme, .iron)
         XCTAssertFalse(Appearance.load(target).oldTracker)
+    }
+
+    /// Every icon offered in Look and feel has to be in the app, or iOS refuses the change.
+    @MainActor func testEveryAppIconIsInTheAppWithItsPicture() throws {
+        let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any])
+        let alternates = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any])
+        XCTAssertEqual(Set(alternates.keys), Set(AppIconChoice.allCases.compactMap(\.alternateName)))
+        for choice in AppIconChoice.allCases { XCTAssertNotNil(UIImage(named: choice.picture), choice.rawValue) }
+    }
+
+    func testAppIconNamesKeepOldBackupsWorking() {
+        XCTAssertEqual(AppIconChoice.ring.rawValue, "Blue ring")
+        XCTAssertNil(AppIconChoice.ring.alternateName)
+        XCTAssertEqual(AppIconChoice.original.rawValue, "Original")
+        XCTAssertEqual(AppIconChoice.original.alternateName, "AppIconOriginal")
+        XCTAssertEqual(Set(AppIconChoice.allCases.map(\.picture)).count, AppIconChoice.allCases.count)
     }
 
     func testCompletedSetsReadOnOneLine() {

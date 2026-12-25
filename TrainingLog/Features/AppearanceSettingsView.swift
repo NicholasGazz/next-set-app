@@ -13,8 +13,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 }
 
 enum AccentChoice: String, CaseIterable, Identifiable {
-    case original = "Original", mint = "Mint", ocean = "Ocean", violet = "Violet", amber = "Amber"
-    case pink = "Pink", orange = "Orange", red = "Red", custom = "Custom"
+    case original = "Original", indigo = "Indigo", violet = "Violet", plum = "Plum", pink = "Pink", coral = "Coral", red = "Red"
+    case orange = "Orange", amber = "Amber", gold = "Gold", bronze = "Bronze", lime = "Lime", mint = "Mint", teal = "Teal"
+    case ocean = "Ocean", slate = "Slate", ink = "Ink", custom = "Custom"
     var id: Self { self }
 
     /// The swatches offered in Look and feel; Custom has its own colour picker.
@@ -38,6 +39,16 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         case .pink: return (0xA83270, 0xF285B6)
         case .orange: return (0x9A4A00, 0xFFA24C)
         case .red: return (0xB3261E, 0xFF8493)
+        case .teal: return (0x006A64, 0x5FE0D0)
+        case .indigo: return (0x4148B8, 0xAEB4FF)
+        case .lime: return (0x3F6A00, 0xC4EE7A)
+        case .coral: return (0xA93A24, 0xFF9C86)
+        case .plum: return (0x862E86, 0xEDA0EC)
+        case .bronze: return (0x7A4B2E, 0xE3B797)
+        case .slate: return (0x44546A, 0xB4C3D6)
+        case .gold: return (0x7D5A00, 0xF7D25C)
+        // Black on a light theme and near white on a dark one.
+        case .ink: return (0x1A1B1F, 0xE6E8EC)
         }
     }
 
@@ -75,6 +86,8 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         case .pink: return (0x992B66, 0x992B66)
         case .orange: return (0x994A00, 0x994A00)
         case .red: return (0xA8211F, 0xA8211F)
+        case .teal, .indigo, .lime, .coral, .plum, .bronze, .slate, .gold: return (hexes.0, hexes.0)
+        case .ink: return (0x1A1B1F, 0x55585F)
         }
     }
 }
@@ -91,8 +104,9 @@ extension EnvironmentValues {
 }
 
 enum TargetTextColour: String, Codable, CaseIterable, Identifiable {
-    case green = "Green", blue = "Blue", ocean = "Ocean", violet = "Violet", amber = "Amber", primary = "Primary text"
-    case red = "Red"
+    case green = "Green", teal = "Teal", ocean = "Ocean", blue = "Blue", indigo = "Indigo", violet = "Violet", plum = "Plum"
+    case pink = "Pink", coral = "Coral", red = "Red", orange = "Orange", amber = "Amber", gold = "Gold", bronze = "Bronze"
+    case lime = "Lime", slate = "Slate", primary = "Primary text"
     static let preference = "nextSetTargetTextColour"
     var id: Self { self }
 
@@ -105,6 +119,16 @@ enum TargetTextColour: String, Codable, CaseIterable, Identifiable {
         case .amber: AccentChoice.amber.accent
         case .primary: Color.primary
         case .red: AccentChoice.red.accent
+        case .teal: AccentChoice.teal.accent
+        case .indigo: AccentChoice.indigo.accent
+        case .plum: AccentChoice.plum.accent
+        case .pink: AccentChoice.pink.accent
+        case .coral: AccentChoice.coral.accent
+        case .orange: AccentChoice.orange.accent
+        case .gold: AccentChoice.gold.accent
+        case .bronze: AccentChoice.bronze.accent
+        case .lime: AccentChoice.lime.accent
+        case .slate: AccentChoice.slate.accent
         }
     }
 }
@@ -123,13 +147,25 @@ enum DayTileSize: String, Codable, CaseIterable, Identifiable {
 }
 
 enum AppIconChoice: String, CaseIterable, Identifiable {
-    case ring = "Blue ring", original = "Original"
+    // The names are in backups, so they can't change.
+    case ring = "Blue ring", original = "Original", tally = "Tally", loadedBar = "Loaded bar", knurl = "Knurl"
+    case barbell = "Barbell", mintArrows = "Mint arrows", chalk = "Chalk", cobalt = "Cobalt", iron = "Iron"
+    case heavySingle = "Heavy single", platePlay = "Plate play", setStack = "Set stack", monogram = "Monogram"
+    case goalRing = "Goal ring", knurledBar = "Knurled bar", progression = "Progression"
     var id: Self { self }
+
+    /// "Loaded bar" is LoadedBar in the asset catalogue. project.yml lists every alternate icon as well.
+    private var asset: String {
+        rawValue.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+    }
     /// The alternate icon's name in the asset catalogue; nil is the main icon.
-    var alternateName: String? { self == .ring ? nil : "AppIconOriginal" }
+    var alternateName: String? { self == .ring ? nil : "AppIcon" + asset }
+    /// A small copy for Look and feel, as an app can't show its own icons.
+    var picture: String { "Icon" + asset }
 
     @MainActor static var current: AppIconChoice {
-        UIApplication.shared.alternateIconName == nil ? .ring : .original
+        let name = UIApplication.shared.alternateIconName
+        return allCases.first { $0.alternateName == name } ?? .ring
     }
 
     /// Notes the icon in use, so a backup can include it.
@@ -148,6 +184,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 /// Look and feel: theme, colours, number style, density, corners and app icon.
 struct AppearanceSettingsView: View {
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.colorScheme) private var scheme
     @Bindable private var store = Appearance.shared
     @AppStorage(SettingKey.appearance) private var appearance: AppAppearance = .system
     @AppStorage(SettingKey.accent) private var accent: AccentChoice = .original
@@ -168,14 +205,8 @@ struct AppearanceSettingsView: View {
         ThemedList {
             Section(heading: "Preview") { preview.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
             Section(heading: "Theme") {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(AppTheme.allCases) { theme in themeButton(theme) }
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                }
-                .scrollIndicators(.hidden)
-                .listRowInsets(EdgeInsets())
+                themeRow("Light, and Original, which follows your iPhone", AppTheme.allCases.filter { $0.scheme != .dark })
+                themeRow("Dark", AppTheme.allCases.filter { $0.scheme == .dark })
                 if store.custom.theme == .original {
                     Picker("Light or dark", selection: $appearance) {
                         ForEach(AppAppearance.allCases) { Text($0.rawValue).tag($0) }
@@ -211,9 +242,8 @@ struct AppearanceSettingsView: View {
                 }
             }
             Section(heading: "App icon") {
-                HStack(spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 140 : 72), alignment: .top)], spacing: 14) {
                     ForEach(AppIconChoice.allCases) { choice in iconButton(choice) }
-                    Spacer()
                 }
                 .padding(.vertical, 6)
             }
@@ -284,6 +314,28 @@ struct AppearanceSettingsView: View {
         }
     }
 
+    private func themeRow(_ title: String, _ themes: [AppTheme]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.footnote).foregroundStyle(DashboardStyle.secondary).padding(.horizontal, 16).padding(.top, 10)
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(themes) { theme in themeButton(theme) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .listRowInsets(EdgeInsets())
+    }
+
+    /// One of the theme's colours, half as it looks in light mode and half in dark. Only Original differs.
+    private func halves(_ theme: AppTheme, _ colour: Int) -> some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Color(rgb: theme.hexes[colour * 2]))
+            Rectangle().fill(Color(rgb: theme.hexes[colour * 2 + 1]))
+        }
+    }
+
     private func themeButton(_ theme: AppTheme) -> some View {
         let selected = store.custom.theme == theme
         return Button {
@@ -292,12 +344,19 @@ struct AppearanceSettingsView: View {
             accent = theme.accent
         } label: {
             VStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 18).fill(theme.previewCanvas)
+                // A card on the background, with the theme's accent and Done colours.
+                halves(theme, 0)
                     .frame(width: 72, height: 72)
-                    .overlay { Circle().fill(theme.accent.accent).frame(width: 26, height: 26) }
+                    .overlay { halves(theme, 1).frame(width: 52, height: 34).clipShape(RoundedRectangle(cornerRadius: 9)) }
+                    .overlay {
+                        HStack(spacing: 8) {
+                            Circle().fill(theme.accent.accent).frame(width: 16, height: 16)
+                            Circle().fill(theme.highlight.colour).frame(width: 16, height: 16)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 18))
                     .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(DashboardStyle.secondary.opacity(0.5), lineWidth: 1) }
-                    // The Original theme follows the phone, so it's drawn dark like the rest.
-                    .environment(\.colorScheme, theme == .chalk ? .light : .dark)
+                    .environment(\.colorScheme, theme.scheme ?? scheme)
                     .padding(4)
                     .overlay { if selected { RoundedRectangle(cornerRadius: 22).strokeBorder(accent.accent, lineWidth: 3) } }
                 HStack(spacing: 3) {
@@ -318,14 +377,19 @@ struct AppearanceSettingsView: View {
             Task { await setIcon(choice) }
         } label: {
             VStack(spacing: 6) {
-                AppIconPreview(choice: choice)
-                    .frame(width: 62, height: 62)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(icon == choice ? DashboardStyle.accent : Color.clear, lineWidth: 2.5)
-                    }
-                Text(choice.rawValue).font(.footnote).foregroundStyle(.primary)
+                Image(choice.picture).resizable()
+                    .frame(width: 60, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 13.5))
+                    .overlay { RoundedRectangle(cornerRadius: 13.5).strokeBorder(DashboardStyle.border, lineWidth: 1) }
+                    .padding(4)
+                    .overlay { if icon == choice { RoundedRectangle(cornerRadius: 17.5).strokeBorder(accent.accent, lineWidth: 3) } }
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    if icon == choice { Image(systemName: "checkmark").font(.caption2.weight(.bold)).accessibilityHidden(true) }
+                    Text(choice.rawValue).multilineTextAlignment(.center)
+                }
+                .font(.footnote.weight(icon == choice ? .bold : .regular)).foregroundStyle(Color.primary)
             }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(choice.rawValue + " app icon")
@@ -380,41 +444,5 @@ private struct ColourList<Item: Hashable, Extra: View>: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// A drawn copy of each app icon for the picker.
-struct AppIconPreview: View {
-    let choice: AppIconChoice
-
-    var body: some View {
-        GeometryReader { geometry in
-            let size = geometry.size.width
-            let line = size * 0.094
-            ZStack {
-                if choice == .ring {
-                    RoundedRectangle(cornerRadius: size * 0.2237)
-                        .fill(LinearGradient(colors: [.white, Color(rgb: 0xE4EBFA)], startPoint: .top, endPoint: .bottom))
-                    Circle().stroke(Color(rgb: 0xD3DDF3), lineWidth: line)
-                        .frame(width: size * 0.594, height: size * 0.594)
-                    Circle().trim(from: 0, to: 0.75)
-                        .stroke(Color(rgb: 0x1F5CE6), style: StrokeStyle(lineWidth: line, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: size * 0.594, height: size * 0.594)
-                    Path { path in
-                        path.move(to: CGPoint(x: size * 0.459, y: size * 0.387))
-                        path.addLine(to: CGPoint(x: size * 0.572, y: size * 0.5))
-                        path.addLine(to: CGPoint(x: size * 0.459, y: size * 0.613))
-                    }
-                    .stroke(Color(rgb: 0x13213F), style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
-                } else {
-                    RoundedRectangle(cornerRadius: size * 0.2237).fill(Color(rgb: 0x0B0B0C))
-                    Image(systemName: "dumbbell.fill").font(.system(size: size * 0.42))
-                        .foregroundStyle(Color(rgb: 0xF4F4F5))
-                }
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .accessibilityHidden(true)
     }
 }

@@ -34,6 +34,25 @@ struct BodyMassIndex {
             category.upperBound.map { value < $0 } ?? true
         } ?? .obesity
     }
+
+    struct Neighbour: Equatable {
+        let category: Category
+        let kilograms: Double
+    }
+
+    /// The zones on either side, and how much lighter or heavier each one starts.
+    func neighbours(centimetres: Double) -> (lighter: Neighbour?, heavier: Neighbour?) {
+        let kilogramsPerPoint = pow(centimetres / 100, 2)
+        let zones = Category.allCases
+        guard let index = zones.firstIndex(of: category) else { return (nil, nil) }
+        let lighter = index == 0 ? nil : zones[index - 1].upperBound.map {
+            Neighbour(category: zones[index - 1], kilograms: (value - $0) * kilogramsPerPoint)
+        }
+        let heavier = category.upperBound.map {
+            Neighbour(category: zones[index + 1], kilograms: ($0 - value) * kilogramsPerPoint)
+        }
+        return (lighter, heavier)
+    }
 }
 
 struct WeightTrend {

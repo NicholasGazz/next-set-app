@@ -102,9 +102,9 @@ struct TrainingBackup: Codable {
                 && (muscleTargets ?? [:]).values.allSatisfy { (1...50).contains($0) }
         }
 
-        /// The trial app leaves out what would clash with the current app beside it: its icon, a
+        /// Beside Next Set, this app leaves out what would clash with it: its icon, a
         /// second reminder, automatic backup (whose folder isn't in the file) and the old set tracker.
-        func restore(to defaults: UserDefaults, trial: Bool = AppEdition.isTrial) {
+        func restore(to defaults: UserDefaults, trial: Bool = AppEdition.isBesideNextSet) {
             defaults.set(appearance, forKey: SettingKey.appearance)
             defaults.set(accent, forKey: SettingKey.accent)
             if let targetTextColour { defaults.set(targetTextColour.rawValue, forKey: TargetTextColour.preference) }
@@ -519,7 +519,7 @@ struct BackupView: View {
             Note((frequency == .workout ? "Runs while \(AppEdition.name) is open, 15 minutes after your last set."
                                         : "Runs while \(AppEdition.name) is open, when a backup is due.")
                  + " Files aren’t encrypted, and photo lock doesn’t cover the photos in them."
-                 + (AppEdition.isTrial ? " iOS may not let this copy use a folder, because of how it’s signed. Export a copy always works." : ""))
+                 + (AppEdition.isBesideNextSet ? " iOS may not let this copy use a folder, because of how it’s signed. Export a copy always works." : ""))
         }
     }
 
@@ -551,7 +551,7 @@ struct BackupView: View {
     }
 
     private var settingsNote: String {
-        AppEdition.isTrial
+        AppEdition.isBesideNextSet
             ? "App settings include your theme, layout, goals and day order. The app icon, reminder and automatic backup stay as they are here."
             : "App settings include your theme, icon, layout, goals, reminder, automatic backup and day order, but not photo lock."
     }

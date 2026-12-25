@@ -1,7 +1,9 @@
 """Verify the device package before publishing the CI artifact."""
 import json
 import plistlib
+import re
 import sys
+from pathlib import Path
 from zipfile import ZipFile
 
 # Next Set 2 installs beside Next Set, so it must never carry that app's ID.
@@ -43,8 +45,10 @@ def verify(path):
         icons = info.get("CFBundleIcons", {})
         if icons.get("CFBundlePrimaryIcon", {}).get("CFBundleIconName") != "AppIcon":
             raise ValueError("Missing Next Set app icon")
-        if "AppIconOriginal" not in icons.get("CFBundleAlternateIcons", {}):
-            raise ValueError("Missing the Original alternate app icon")
+        project = (Path(__file__).parent.parent / "project.yml").read_text()
+        wanted = re.search(r"ALTERNATE_APPICON_NAMES: (.+)", project)[1].split()
+        if missing := set(wanted) - set(icons.get("CFBundleAlternateIcons", {})):
+            raise ValueError(f"Missing alternate app icons: {', '.join(sorted(missing))}")
         executable = archive.getinfo(root + info["CFBundleExecutable"])
         if not executable.file_size or not ((executable.external_attr >> 16) & 0o111):
             raise ValueError("Missing executable data or permissions")
