@@ -44,6 +44,7 @@ private struct PhysiqueTab: View {
     @State private var measuring = false
     @State private var error: String?
     @State private var lockProblem = false
+    @State private var smallTitle = false
     private let standardPoses = ["Front", "Side", "Back"]
 
     private var poses: [String] {
@@ -86,9 +87,10 @@ private struct PhysiqueTab: View {
                     if HealthLink.isAvailable && !healthConnected { HealthConnectPanel() }
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+                .largeTitleGone($smallTitle)
             }
             .background(DashboardStyle.canvas)
-            .solidTitleArea()
+            .solidTitleArea(title: smallTitle ? "Physique" : nil)
             .navigationTitle("Physique")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -690,7 +692,7 @@ private struct PhotoViewer: View {
             }
         }
         .background(DashboardStyle.canvas)
-        .solidTitleArea()
+        .solidTitleArea(title: photo?.pose ?? "Photo")
         .navigationTitle(photo?.pose ?? "Photo")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -834,7 +836,7 @@ private struct PhotoComparison: View {
             }
         }
         .background(DashboardStyle.canvas)
-        .solidTitleArea()
+        .solidTitleArea(title: "Compare")
         .navigationTitle("Compare")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

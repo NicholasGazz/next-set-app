@@ -115,6 +115,7 @@ final class ScreenshotTests: XCTestCase {
         tab("Physique")
         take("Physique")
         let bar = brightness(app.screenshot(), topOnly: true)
+        XCTAssertLessThan(titleContrast(app.screenshot()) ?? 9, 1.5, "The small title shows as well as the large one")
         app.swipeUp()
         take("Physique, lower")
         // iOS 18 blurs the photos behind the title instead.

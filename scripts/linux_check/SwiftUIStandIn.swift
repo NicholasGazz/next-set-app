@@ -210,7 +210,8 @@ struct HStack<C: View>: Leaf { init(alignment: VerticalAlignment = .center, spac
 struct ZStack<C: View>: Leaf { init(alignment: Alignment = .center, @ViewBuilder content: () -> C) {} }
 struct Group<C: View>: Leaf { init(@ViewBuilder content: () -> C) {} }
 struct ViewThatFits<C: View>: Leaf { init(in: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> C) {} }
-struct GeometryProxy { var size: CGSize { .zero }; var safeAreaInsets: EdgeInsets { EdgeInsets() }; subscript(a: Anchor<CGRect>) -> CGRect { .zero } }
+struct GeometryProxy { var size: CGSize { .zero }; var safeAreaInsets: EdgeInsets { EdgeInsets() }; subscript(a: Anchor<CGRect>) -> CGRect { .zero }; func frame(in: GlobalSpaceStandIn) -> CGRect { .zero } }
+enum GlobalSpaceStandIn { case global }
 struct Anchor<T> {}
 struct GeometryReader<C: View>: Leaf { init(@ViewBuilder content: @escaping (GeometryProxy) -> C) {} }
 struct GridItem { enum Size { case flexible(minimum: CGFloat = 10, maximum: CGFloat = .infinity), fixed(CGFloat), adaptive(minimum: CGFloat, maximum: CGFloat = .infinity) }; init(_ s: Size = .flexible(), spacing: CGFloat? = nil, alignment: Alignment? = nil) {} }
@@ -482,6 +483,7 @@ extension View {
     func onAppear(perform: (() -> Void)? = nil) -> some View { Mod() }
     func onDisappear(perform: (() -> Void)? = nil) -> some View { Mod() }
     func onChange<V: Equatable>(of: V, initial: Bool = false, _ f: @escaping (V, V) -> Void) -> some View { Mod() }
+    func onGeometryChange<T: Equatable & Sendable>(for: T.Type, of: @escaping @Sendable (GeometryProxy) -> T, action: @escaping (T) -> Void) -> some View { Mod() }
     func onChange<V: Equatable>(of: V, initial: Bool = false, _ f: @escaping () -> Void) -> some View { Mod() }
     func onReceive(_ p: NotificationStandIn, perform: @escaping (Notification) -> Void) -> some View { Mod() }
     func task(priority: TaskPriority = .userInitiated, @_inheritActorContext _ f: @escaping @Sendable () async -> Void) -> some View { Mod() }
@@ -658,13 +660,17 @@ enum UIKeyboardType { case decimalPad, numberPad }
     static let shared = UIApplication()
     nonisolated static let openSettingsURLString = ""
     nonisolated static let significantTimeChangeNotification = Notification.Name("x")
-    var alternateIconName: String?, supportsAlternateIcons = true
+    var alternateIconName: String?, supportsAlternateIcons = true, connectedScenes: Set<UIScene> = []
     func setAlternateIconName(_ s: String?) async throws {}
     func beginBackgroundTask(expirationHandler: (() -> Void)?) -> UIBackgroundTaskIdentifier { .invalid }
     func endBackgroundTask(_ i: UIBackgroundTaskIdentifier) {}
 }
 struct UIBackgroundTaskIdentifier: Equatable, Sendable { static let invalid = Self() }
-class UIView: NSObject {}
+class UIView: NSObject { var safeAreaInsets: UIEdgeInsets { UIEdgeInsets() } }
+struct UIEdgeInsets { var top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0 }
+class UIWindow: UIView {}
+class UIScene: NSObject {}
+class UIWindowScene: UIScene { var keyWindow: UIWindow? { nil } }
 @MainActor class UIGestureRecognizer: NSObject { var view: UIView?; enum State { case began, changed, ended, cancelled, possible }; var state = State.possible; weak var delegate: UIGestureRecognizerDelegate? }
 @MainActor class UIPanGestureRecognizer: UIGestureRecognizer { var maximumNumberOfTouches = 1; func velocity(in: UIView?) -> CGPoint { .zero } }
 @MainActor protocol UIGestureRecognizerDelegate: AnyObject {}
