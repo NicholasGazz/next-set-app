@@ -23,6 +23,33 @@ final class ScreenshotTests: XCTestCase {
     func testLargeText() { photograph(.light, size: "UICTContentSizeCategoryAccessibilityM") }
     func testLargestText() { photograph(.light, size: "UICTContentSizeCategoryAccessibilityXXXL", all: false) }
 
+    /// Temporary: the same page with each way of keeping its small title readable.
+    func testTitleTrial() {
+        var results: [String] = []
+        for way in ["now", "late", "own", "scheme", "style", "words"] {
+            app = XCUIApplication()
+            app.launchEnvironment["TRAINING_LOG_UI_TEST_ID"] = UUID().uuidString
+            app.launchEnvironment["TRAINING_LOG_SCREENSHOT_DATA"] = "1"
+            app.launchEnvironment["TRAINING_LOG_TITLE_TRIAL"] = way
+            app.launchArguments += ["-nextSetAppearance", "Light"]
+            app.launch()
+            XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 30))
+            tab("Physique")
+            take("\(way) 1 top")
+            let top = titleContrast(app.screenshot()) ?? 0
+            app.swipeUp()
+            take("\(way) 2 lower")
+            let lower = titleContrast(app.screenshot()) ?? 0
+            app.swipeDown()
+            app.swipeDown()
+            take("\(way) 3 top again")
+            let again = titleContrast(app.screenshot()) ?? 0
+            results.append("TRIAL passed or failed: \(way) top \(top) lower \(lower) again \(again)")
+            app.terminate()
+        }
+        XCTFail(results.joined(separator: " | "))
+    }
+
     /// Whether the picture, or only the bar at its top, is mostly dark.
     private func isDark(_ picture: XCUIScreenshot, topOnly: Bool = false) -> Bool {
         brightness(picture, topOnly: topOnly).map { $0 < 128 } ?? false

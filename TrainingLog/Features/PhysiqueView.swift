@@ -45,6 +45,15 @@ private struct PhysiqueTab: View {
     @State private var error: String?
     @State private var lockProblem = false
     @State private var smallTitle = false
+    @State private var trialGone = false
+    @State private var trialSeen = false
+    private var trialTitle: String? {
+        switch TitleTrial.way {
+        case "now": smallTitle ? "Physique" : nil
+        case "late": smallTitle && trialSeen ? "Physique" : nil
+        default: nil
+        }
+    }
     private let standardPoses = ["Front", "Side", "Back"]
 
     private var poses: [String] {
@@ -68,6 +77,10 @@ private struct PhysiqueTab: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DashboardStyle.space(14)) {
+                    if TitleTrial.way == "own" {
+                        Text("Physique").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { trialGone = $0 < TitleTrial.statusBar + 62 }
+                    }
                     if _weights.fetchError != nil || _photos.fetchError != nil || _measurements.fetchError != nil {
                         ReadFailure(what: "your body records", retry: readAgain)
                     } else if weights.isEmpty {
@@ -88,9 +101,12 @@ private struct PhysiqueTab: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
                 .largeTitleGone($smallTitle)
+                .onChange(of: smallTitle, initial: true) { _, now in if !now { trialSeen = true } }
+                .modifier(TitleTrialNumbers())
             }
             .background(DashboardStyle.canvas)
-            .solidTitleArea(title: smallTitle ? "Physique" : nil)
+            .solidTitleArea(title: trialTitle)
+            .modifier(TitleTrialPage(gone: trialGone))
             .navigationTitle("Physique")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
