@@ -1,0 +1,418 @@
+import SwiftUI
+import Observation
+
+extension Color {
+    init(rgb: UInt32) {
+        self.init(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255,
+                  blue: Double(rgb & 255) / 255)
+    }
+
+    /// "#RRGGBB" for a picked colour, clamped to sRGB.
+    var hexString: String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func byte(_ value: CGFloat) -> Int { Int((min(max(value, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(r), byte(g), byte(b))
+    }
+
+    static func rgb(hex text: String?) -> UInt32? {
+        guard var text = text?.trimmingCharacters(in: .whitespaces) else { return nil }
+        if text.hasPrefix("#") { text.removeFirst() }
+        guard text.count == 6, let value = UInt32(text, radix: 16) else { return nil }
+        return value
+    }
+}
+
+enum AppTheme: String, Codable, CaseIterable, Identifiable {
+    case original = "Original", midnight = "Midnight", chalk = "Chalk", iron = "Iron", forest = "Forest", dusk = "Dusk"
+    var id: Self { self }
+
+    /// Canvas, surface, field and border, each as light then dark.
+    var hexes: [UInt32] {
+        switch self {
+        case .original: return [0xF2F4F8, 0x111214, 0xFFFFFF, 0x1F2024, 0xE3E8F1, 0x33353C, 0xDCE2EC, 0x35363D]
+        case .midnight: return [0x000000, 0x000000, 0x141416, 0x141416, 0x29292D, 0x29292D, 0x2A2A2E, 0x2A2A2E]
+        case .chalk: return [0xF2F4F8, 0xF2F4F8, 0xFFFFFF, 0xFFFFFF, 0xE3E8F1, 0xE3E8F1, 0xDCE2EC, 0xDCE2EC]
+        case .iron: return [0x17181B, 0x17181B, 0x26282D, 0x26282D, 0x393C43, 0x393C43, 0x3B3D43, 0x3B3D43]
+        case .forest: return [0x0F1A14, 0x0F1A14, 0x1B2B22, 0x1B2B22, 0x2A3F33, 0x2A3F33, 0x2E4337, 0x2E4337]
+        case .dusk: return [0x15121D, 0x15121D, 0x231E2F, 0x231E2F, 0x362F45, 0x362F45, 0x3A3348, 0x3A3348]
+        }
+    }
+
+    private func colour(_ index: Int) -> Color {
+        DashboardStyle.adaptive(light: hexes[index * 2], dark: hexes[index * 2 + 1])
+    }
+
+    var canvas: Color { colour(0) }
+    var surface: Color { colour(1) }
+    var field: Color { colour(2) }
+    var border: Color { colour(3) }
+
+    /// Swatch colours for the theme picker, as the theme looks in use.
+    var previewCanvas: Color { Color(rgb: hexes[1]) }
+
+    /// Original follows the Appearance setting; the others are always light or dark.
+    var scheme: ColorScheme? {
+        switch self {
+        case .original: return nil
+        case .chalk: return .light
+        default: return .dark
+        }
+    }
+
+    var accent: AccentChoice {
+        switch self {
+        case .original, .midnight, .chalk: return .original
+        case .iron: return .orange
+        case .forest: return .mint
+        case .dusk: return .violet
+        }
+    }
+
+    var highlight: HighlightChoice {
+        switch self {
+        case .original, .midnight, .chalk: return .mint
+        case .iron: return .gold
+        case .forest: return .lime
+        case .dusk: return .pink
+        }
+    }
+}
+
+/// The colour for progress: Up next, finished sets, trained days.
+enum HighlightChoice: String, Codable, CaseIterable, Identifiable {
+    case mint = "Mint", blue = "Blue", gold = "Gold", lime = "Lime", pink = "Pink", ocean = "Ocean", white = "White"
+    var id: Self { self }
+
+    var colour: Color { DashboardStyle.adaptive(hexes) }
+
+    /// Light, then dark.
+    var hexes: (UInt32, UInt32) {
+        switch self {
+        case .mint: return (0x16764A, 0x88EDA8)
+        case .blue: return (0x1655C9, 0x85B9FF)
+        case .gold: return (0x8A5A00, 0xFFC56E)
+        case .lime: return (0x3A7210, 0xC8F29B)
+        case .pink: return (0xA83270, 0xF285B6)
+        case .ocean: return (0x005A77, 0x79D8F2)
+        case .white: return (0x1A1B1F, 0xFFFFFF)
+        }
+    }
+}
+
+enum NumberStyle: String, Codable, CaseIterable, Identifiable {
+    case standard = "Standard", rounded = "Rounded", mono = "Mono"
+    var id: Self { self }
+    var design: Font.Design {
+        switch self {
+        case .standard: return .default
+        case .rounded: return .rounded
+        case .mono: return .monospaced
+        }
+    }
+}
+
+enum Density: String, Codable, CaseIterable, Identifiable {
+    case compact = "Compact", regular = "Regular", roomy = "Roomy"
+    var id: Self { self }
+    var factor: CGFloat {
+        switch self {
+        case .compact: return 0.75
+        case .regular: return 1
+        case .roomy: return 1.25
+        }
+    }
+}
+
+enum Corners: String, Codable, CaseIterable, Identifiable {
+    case square = "Square", soft = "Soft", round = "Round"
+    var id: Self { self }
+    var factor: CGFloat {
+        switch self {
+        case .square: return 0.4
+        case .soft: return 1
+        case .round: return 1.4
+        }
+    }
+}
+
+enum TargetStyle: String, Codable, CaseIterable, Identifiable {
+    case number = "Number", range = "Range", beat = "Beat last"
+    var id: Self { self }
+}
+
+enum ChartStyle: String, Codable, CaseIterable, Identifiable {
+    case line = "Line", area = "Area", bars = "Bars"
+    var id: Self { self }
+}
+
+enum OneRMFormula: String, Codable, CaseIterable, Identifiable {
+    case epley = "Epley", brzycki = "Brzycki", average = "Average"
+    var id: Self { self }
+
+    func value(epley: Double?, brzycki: Double?) -> Double? {
+        switch self {
+        case .epley: return epley
+        case .brzycki: return brzycki ?? epley
+        case .average:
+            if let epley, let brzycki { return (epley + brzycki) / 2 }
+            return epley ?? brzycki
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .epley: return "Epley: load × (1 + reps / 30), for 2–10 reps. Singles use the lifted load."
+        case .brzycki: return "Brzycki: load × 36 / (37 − reps), for 2–10 reps. Singles use the lifted load."
+        case .average: return "The average of the Epley and Brzycki estimates, for 2–10 reps. Singles use the lifted load."
+        }
+    }
+}
+
+enum HomeCard: String, Codable, CaseIterable, Identifiable {
+    case upNext, weeklyGoal, thisWeek, quickStats, bodyWeight, latestRecord, allDays, progress
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .upNext: return "Up next"
+        case .weeklyGoal: return "Weekly goal"
+        case .quickStats: return "Quick stats"
+        case .thisWeek: return "This week"
+        case .bodyWeight: return "Body weight"
+        case .latestRecord: return "Latest record"
+        case .allDays: return "All days"
+        case .progress: return "Progress"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .upNext: return "Start or skip the next day"
+        case .weeklyGoal: return "Ring showing sessions this week"
+        case .quickStats: return "Sets, volume and streak"
+        case .thisWeek: return "Day-by-day strip"
+        case .bodyWeight: return "Latest weigh-in and trend"
+        case .latestRecord: return "Your newest tested 1RM"
+        case .allDays: return "Grid of every program day"
+        case .progress: return "Your last week or month beside the one before"
+        }
+    }
+
+    var defaultOn: Bool { self != .bodyWeight && self != .latestRecord }
+}
+
+struct HomeCardSetting: Codable, Equatable, Identifiable {
+    var card: HomeCard
+    var on: Bool
+    var id: HomeCard { card }
+}
+
+enum TileDetail: String, Codable, CaseIterable, Identifiable {
+    case exercises = "Exercises", sets = "Sets", lastDate = "Last date", topSet = "Last top set", nextBadge = "Next badge"
+    var id: Self { self }
+}
+
+enum DayColour: String, Codable, CaseIterable, Identifiable {
+    case orange, blue, green, violet, pink, ocean, amber, red, grey
+    var id: Self { self }
+    var name: String { rawValue.capitalized }
+
+    var colour: Color { DashboardStyle.adaptive(hexes) }
+
+    /// Light, then dark.
+    var hexes: (UInt32, UInt32) {
+        switch self {
+        case .orange: return (0x9A4A00, 0xFFA24C)
+        case .blue: return (0x1655C9, 0x85B9FF)
+        case .green: return (0x16764A, 0x83EBAB)
+        case .violet: return (0x6844BB, 0xC3A9FF)
+        case .pink: return (0xA83270, 0xF285B6)
+        case .ocean: return (0x005A77, 0x79D8F2)
+        case .amber: return (0x8A5A00, 0xFFC56E)
+        case .red: return (0xB3261E, 0xFF8493)
+        case .grey: return (0x5B5F69, 0xA3A6AE)
+        }
+    }
+}
+
+struct DayStyle: Codable, Equatable {
+    var colour: DayColour
+    var icon: String
+
+    static let icons = ["arrow.up", "arrow.down", "figure.strengthtraining.traditional", "dumbbell.fill",
+                        "figure.run", "flame.fill", "bolt.fill", "heart.fill", "star.fill", "mountain.2.fill"]
+
+    /// What VoiceOver calls an icon.
+    static func spokenName(_ icon: String) -> String {
+        switch icon {
+        case "arrow.up": "Up arrow"
+        case "arrow.down": "Down arrow"
+        case "figure.strengthtraining.traditional": "Person lifting"
+        case "dumbbell.fill": "Dumbbell"
+        case "figure.run": "Runner"
+        case "flame.fill": "Flame"
+        case "bolt.fill": "Lightning bolt"
+        case "heart.fill": "Heart"
+        case "star.fill": "Star"
+        case "mountain.2.fill": "Mountains"
+        default: icon.replacingOccurrences(of: ".", with: " ")
+        }
+    }
+
+    /// A starting colour and icon from the day's name.
+    static func automatic(for title: String) -> DayStyle {
+        let name = title.lowercased()
+        if name.contains("push") { return DayStyle(colour: .orange, icon: "arrow.up") }
+        if name.contains("pull") { return DayStyle(colour: .blue, icon: "arrow.down") }
+        if name.contains("leg") || name.contains("lower") {
+            return DayStyle(colour: .green, icon: "figure.strengthtraining.traditional")
+        }
+        if name.contains("upper") { return DayStyle(colour: .violet, icon: "dumbbell.fill") }
+        return DayStyle(colour: .grey, icon: "dumbbell.fill")
+    }
+}
+
+/// A lift shown on the 1RM tab.
+struct TrackedLift: Codable, Hashable, Identifiable {
+    var key: String
+    var name: String
+    var colour: DayColour
+    var id: String { key }
+
+    static let defaults = [
+        TrackedLift(key: "squat", name: "Squat", colour: .violet),
+        TrackedLift(key: "bench-press", name: "Bench", colour: .blue),
+        TrackedLift(key: "deadlift", name: "Deadlift", colour: .green)
+    ]
+}
+
+/// Every customisation added with the 2.0 settings screens, stored as one JSON value.
+/// Missing or unreadable fields fall back to their defaults, so older and newer copies load.
+struct CustomSettings: Codable, Equatable {
+    var theme = AppTheme.original
+    var highlight = HighlightChoice.mint
+    var customAccent: String?
+    var numberStyle = NumberStyle.standard
+    var density = Density.regular
+    var corners = Corners.soft
+    var homeCards = HomeCard.allCases.map { HomeCardSetting(card: $0, on: $0.defaultOn) }
+    var dayColours = true
+    var tileDetails: [TileDetail] = [.exercises, .sets, .lastDate, .nextBadge]
+    var dayStyles: [String: DayStyle] = [:]
+    var weekStartsSunday = false
+    var weeklyGoal = 4
+    var showLast = true
+    var showBest = true
+    var showTarget = true
+    var showRIR = false
+    var weightStep = 2.5
+    var nextSkipsWeight = false
+    var haptics = true
+    /// Type the sets, then save them together, as before 3.2.
+    var oldTracker = false
+    var targetStyle = TargetStyle.number
+    var suggestWeight = true
+    var pinned: [String] = []
+    var defaultMonths = 3
+    var chartStyle = ChartStyle.area
+    var showPoints = true
+    var formula = OneRMFormula.epley
+    var lifts = TrackedLift.defaults
+    var measurementSites = ["Waist", "Chest", "Hips", "Upper arm", "Thigh", "Calf", "Body fat"]
+    var rollingDays = 7
+    var showBMI = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? container.decodeIfPresent(T.self, forKey: key)) ?? fallback
+        }
+        let base = CustomSettings()
+        theme = value(.theme, base.theme)
+        highlight = value(.highlight, base.highlight)
+        customAccent = value(.customAccent, base.customAccent)
+        numberStyle = value(.numberStyle, base.numberStyle)
+        density = value(.density, base.density)
+        corners = value(.corners, base.corners)
+        homeCards = value(.homeCards, base.homeCards)
+        dayColours = value(.dayColours, base.dayColours)
+        tileDetails = value(.tileDetails, base.tileDetails)
+        dayStyles = value(.dayStyles, base.dayStyles)
+        weekStartsSunday = value(.weekStartsSunday, base.weekStartsSunday)
+        weeklyGoal = min(max(value(.weeklyGoal, base.weeklyGoal), 1), 14)
+        showLast = value(.showLast, base.showLast)
+        showBest = value(.showBest, base.showBest)
+        showTarget = value(.showTarget, base.showTarget)
+        showRIR = value(.showRIR, base.showRIR)
+        weightStep = value(.weightStep, base.weightStep)
+        nextSkipsWeight = value(.nextSkipsWeight, base.nextSkipsWeight)
+        haptics = value(.haptics, base.haptics)
+        oldTracker = value(.oldTracker, base.oldTracker)
+        targetStyle = value(.targetStyle, base.targetStyle)
+        suggestWeight = value(.suggestWeight, base.suggestWeight)
+        pinned = value(.pinned, base.pinned)
+        defaultMonths = value(.defaultMonths, base.defaultMonths)
+        chartStyle = value(.chartStyle, base.chartStyle)
+        showPoints = value(.showPoints, base.showPoints)
+        formula = value(.formula, base.formula)
+        lifts = value(.lifts, base.lifts)
+        measurementSites = value(.measurementSites, base.measurementSites)
+        rollingDays = value(.rollingDays, base.rollingDays)
+        showBMI = value(.showBMI, base.showBMI)
+        // Cards added in later versions appear at the end, switched to their default.
+        for card in HomeCard.allCases where !homeCards.contains(where: { $0.card == card }) {
+            homeCards.append(HomeCardSetting(card: card, on: card.defaultOn))
+        }
+        if !(weightStep.isFinite && weightStep > 0) { weightStep = base.weightStep }
+    }
+
+    func style(for plan: TrainingPlan) -> DayStyle {
+        dayStyles[plan.id.uuidString] ?? DayStyle.automatic(for: plan.title)
+    }
+
+    var enabledCards: [HomeCard] { homeCards.filter(\.on).map(\.card) }
+}
+
+/// The app's customisation, shared by every screen. Screens that read it redraw when it
+/// changes. It is kept in UserDefaults, the reinstall copy and backups.
+@Observable final class Appearance {
+    static let shared = Appearance()
+    static let key = "nextSetCustomisation"
+
+    var custom: CustomSettings {
+        didSet { if custom != oldValue { store() } }
+    }
+
+    private init() {
+        custom = Self.load(.standard)
+    }
+
+    static func load(_ defaults: UserDefaults) -> CustomSettings {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(CustomSettings.self, from: $0) } ?? CustomSettings()
+    }
+
+    /// Reads the settings again, for example after a backup restore.
+    func reload(_ defaults: UserDefaults = .standard) {
+        custom = Self.load(defaults)
+    }
+
+    private func store() {
+        guard let data = try? JSONEncoder().encode(custom) else { return }
+        UserDefaults.standard.set(data, forKey: Self.key)
+        try? SavedCustomisation.save()
+    }
+}
+
+private struct NumericStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content.fontDesign(Appearance.shared.custom.numberStyle.design).monospacedDigit()
+    }
+}
+
+extension View {
+    /// Numbers in the chosen number style.
+    func numeric() -> some View { modifier(NumericStyle()) }
+}

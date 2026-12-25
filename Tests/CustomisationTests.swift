@@ -1,0 +1,138 @@
+import XCTest
+@testable import TrainingLog
+
+final class CustomisationTests: XCTestCase {
+    func testMissingAndUnknownSettingsFallBackToDefaults() throws {
+        let json = #"{"theme":"Neon","weeklyGoal":40,"homeCards":[{"card":"allDays","on":false}],"formula":"Brzycki"}"#
+        let settings = try JSONDecoder().decode(CustomSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(settings.theme, .original)
+        XCTAssertEqual(settings.weeklyGoal, 14)
+        XCTAssertEqual(settings.formula, .brzycki)
+        XCTAssertEqual(settings.homeCards.first?.card, .allDays)
+        XCTAssertEqual(settings.homeCards.first?.on, false)
+        XCTAssertEqual(Set(settings.homeCards.map(\.card)), Set(HomeCard.allCases))
+        XCTAssertTrue(settings.showLast)
+        XCTAssertEqual(settings.lifts.map(\.key), ["squat", "bench-press", "deadlift"])
+        let again = try JSONDecoder().decode(CustomSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(again, settings)
+    }
+
+    func testOneRepMaxFormulas() throws {
+        let sets = [LoggedSet(weight: "100", reps: "5", completedAt: .now)]
+        let point = StrengthPoint(id: UUID(), date: .now, sets: sets)
+        XCTAssertEqual(try XCTUnwrap(point.estimatedMax), 116.667, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(point.brzyckiMax), 112.5, accuracy: 0.001)
+        XCTAssertEqual(OneRMFormula.average.value(epley: 116, brzycki: 112), 114)
+        XCTAssertEqual(OneRMFormula.brzycki.value(epley: 100, brzycki: nil), 100)
+        XCTAssertEqual(SummaryValues(sets: sets).brzyckiMax, point.brzyckiMax)
+    }
+
+    func testDayStylesStartFromTheDayName() {
+        XCTAssertEqual(DayStyle.automatic(for: "Push A").colour, .orange)
+        XCTAssertEqual(DayStyle.automatic(for: "Pull B").colour, .blue)
+        XCTAssertEqual(DayStyle.automatic(for: "Legs").colour, .green)
+        XCTAssertEqual(DayStyle.automatic(for: "Arms").colour, .grey)
+    }
+
+    func testBackupPreferencesCarryTheNewSettings() throws {
+        let suite = "customisation-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var settings = CustomSettings()
+        settings.theme = .iron
+        settings.weeklyGoal = 5
+        defaults.set(try JSONEncoder().encode(settings), forKey: Appearance.key)
+        let preferences = TrainingBackup.Preferences(defaults)
+        let copy = try JSONDecoder().decode(TrainingBackup.Preferences.self, from: JSONEncoder().encode(preferences))
+        let target = try XCTUnwrap(UserDefaults(suiteName: suite + "-restore"))
+        defer { target.removePersistentDomain(forName: suite + "-restore") }
+        copy.restore(to: target, trial: false)
+        XCTAssertEqual(Appearance.load(target), settings)
+    }
+
+    func testBackupCarriesEveryAppearanceSettingAndTheReminder() throws {
+        let suite = "every-setting-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let target = try XCTUnwrap(UserDefaults(suiteName: suite + "-restore"))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            target.removePersistentDomain(forName: suite + "-restore")
+        }
+        let values: [String: Any] = [
+            SettingKey.appearance: "Dark", SettingKey.accent: "Custom", TargetTextColour.preference: "Violet",
+            DayTileSize.preference: "Large", BodyMassIndex.heightPreference: 182.0, SettingKey.appIcon: "Original",
+            SettingKey.selectedExercise: "bench-press", SecretMode.preference: true, TrainingReminder.enabledKey: true,
+            TrainingReminder.hourKey: 6, TrainingReminder.minuteKey: 45, TrainingReminder.dayKey: 2
+        ]
+        for (key, value) in values { defaults.set(value, forKey: key) }
+        var settings = CustomSettings()
+        settings.theme = .dusk
+        settings.customAccent = "#12AB34"
+        settings.corners = .round
+        settings.dayStyles = [UUID().uuidString: DayStyle(colour: .pink, icon: "flame.fill")]
+        settings.homeCards.reverse()
+        defaults.set(try JSONEncoder().encode(settings), forKey: Appearance.key)
+
+        let bytes = try JSONEncoder().encode(TrainingBackup.Preferences(defaults))
+        let copy = try JSONDecoder().decode(TrainingBackup.Preferences.self, from: bytes)
+        XCTAssertTrue(copy.valid)
+        copy.restore(to: target, trial: false)
+        for (key, value) in values {
+            XCTAssertEqual(target.object(forKey: key) as? NSObject, value as? NSObject, key)
+        }
+        XCTAssertEqual(Appearance.load(target), settings)
+
+        // A backup from 2.1 has none of the newer settings, so restoring it leaves them alone.
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        for key in ["secretMode", "appIcon", "selectedExercise", "reminder"] {
+            XCTAssertNotNil(older.removeValue(forKey: key), key)
+        }
+        target.set(9, forKey: TrainingReminder.hourKey)
+        try JSONDecoder().decode(TrainingBackup.Preferences.self, from: JSONSerialization.data(withJSONObject: older))
+            .restore(to: target, trial: false)
+        XCTAssertEqual(target.integer(forKey: TrainingReminder.hourKey), 9)
+        XCTAssertEqual(target.string(forKey: SettingKey.appIcon), "Original")
+    }
+
+    /// Next Set 2 sits beside Next Set, so it mustn't bring over a second reminder.
+    func testRestoringIntoTheTrialAppLeavesOutWhatWouldClash() throws {
+        XCTAssertTrue(AppEdition.isTrial, "project.yml sets the edition")
+        let suite = "trial-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let target = try XCTUnwrap(UserDefaults(suiteName: suite + "-restore"))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            target.removePersistentDomain(forName: suite + "-restore")
+        }
+        defaults.set(true, forKey: TrainingReminder.enabledKey)
+        defaults.set(6, forKey: TrainingReminder.hourKey)
+        defaults.set("Original", forKey: SettingKey.appIcon)
+        defaults.set(true, forKey: BackupSetting.on)
+        defaults.set(182.0, forKey: BodyMassIndex.heightPreference)
+        var settings = CustomSettings()
+        settings.theme = .iron
+        settings.oldTracker = true
+        defaults.set(try JSONEncoder().encode(settings), forKey: Appearance.key)
+
+        TrainingBackup.Preferences(defaults).restore(to: target)
+        XCTAssertFalse(target.bool(forKey: TrainingReminder.enabledKey))
+        XCTAssertFalse(target.bool(forKey: BackupSetting.on))
+        XCTAssertNil(target.string(forKey: SettingKey.appIcon))
+        XCTAssertEqual(target.double(forKey: BodyMassIndex.heightPreference), 182)
+        XCTAssertEqual(Appearance.load(target).theme, .iron)
+        XCTAssertFalse(Appearance.load(target).oldTracker)
+    }
+
+    func testCompletedSetsReadOnOneLine() {
+        func sets(_ values: [(String, String)], _ metric: ExerciseMetric? = nil) -> [LoggedSet] {
+            values.map { LoggedSet(weight: $0.0, reps: $0.1, completedAt: .now, metric: metric) }
+        }
+        XCTAssertEqual(WorkoutExercise(name: "Squat", sets: sets([("120", "8"), ("120", "7"), ("110", "6")])).setsLine,
+                       "120 kg × 8, 7, then 110 kg × 6")
+        XCTAssertEqual(WorkoutExercise(name: "Dips", sets: sets([("", "10"), ("", "8")], .bodyweight), metric: .bodyweight).setsLine,
+                       "10, 8 reps")
+        XCTAssertEqual(WorkoutExercise(name: "Squat", sets: []).setsLine, "")
+        XCTAssertEqual(WorkoutExercise(name: "Pull-Up", sets: sets([("22.5", "9"), ("22.5", "8")], .assisted), metric: .assisted).setsLine,
+                       "22.5 kg assistance × 9, 8")
+    }
+}

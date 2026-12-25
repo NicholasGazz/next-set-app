@@ -1,0 +1,13 @@
+build/
+DerivedData/
+*.xcodeproj/
+*.xcresult
+*.ipa
+*.store*
+*.sqlite*
+.env
+.DS_Store
+xcuserdata/
+*.p12
+*.mobileprovision
+__pycache__/
