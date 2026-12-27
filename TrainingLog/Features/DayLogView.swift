@@ -627,9 +627,13 @@ struct DayLogView: View {
             if lit {
                 RoundedRectangle(cornerRadius: DashboardStyle.radius(14)).fill(DashboardStyle.lit(accent))
                     .matchedGeometryEffect(id: reduceMotion ? row.id : card.id, in: light)
+                    .allowsHitTesting(false)
             }
         }
         .padding(.horizontal, -10)
+        // The set the light leaves slides its own copy along until the animation ends. From a later set, that would
+        // lie over the fields here, hiding them and catching taps meant for them.
+        .zIndex(lit ? 1 : 0)
     }
 
     private func savedSummary(_ row: DayRow, index: Int) -> some View {

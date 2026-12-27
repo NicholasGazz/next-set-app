@@ -474,6 +474,7 @@ extension View {
     func id<I: Hashable>(_ i: I) -> some View { Mod() }
     func tag<T: Hashable>(_ t: T) -> some View { Mod() }
     func disabled(_ b: Bool) -> some View { Mod() }
+    func zIndex(_ value: Double) -> some View { self }
     func allowsHitTesting(_ b: Bool) -> some View { Mod() }
     func buttonStyle<S: ButtonStyle>(_ s: S) -> some View { Mod() }
     func buttonStyle<S: PrimitiveButtonStyle>(_ s: S) -> some View { Mod() }

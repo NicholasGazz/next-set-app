@@ -195,6 +195,7 @@ struct WorkoutCalendar: View {
                     if selected {
                         Circle().strokeBorder(accent.accent, lineWidth: 2.5)
                             .matchedGeometryEffect(id: reduceMotion ? "\(date)" : "ring", in: ring)
+                            .allowsHitTesting(false)
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)

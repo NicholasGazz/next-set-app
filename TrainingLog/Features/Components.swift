@@ -24,8 +24,8 @@ enum Motion {
 }
 
 extension AnyTransition {
-    /// A plain fade, but what is leaving stops taking taps at once. Otherwise it lies over what replaces it
-    /// until the animation has settled, and catches a quick tap meant for that.
+    /// A plain fade, but what is leaving stops taking taps at once. It stays on the screen until the animation
+    /// has settled, in the same place as what replaces it.
     @MainActor static var fading: AnyTransition { .modifier(active: Fading(gone: true), identity: Fading(gone: false)) }
 
     /// New content comes in from the side it's towards, as the old fades where it is.

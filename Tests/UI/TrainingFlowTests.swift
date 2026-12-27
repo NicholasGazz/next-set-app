@@ -524,6 +524,9 @@ final class TrainingFlowTests: XCTestCase {
         if toggle.value as? String != "1" {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         }
+        // Without it no alert is due, and the test would blame the weigh-in.
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 6), .completed, "Secret mode didn’t turn on")
         app.tabBars.buttons["Physique"].tap()
         reveal(app.buttons["Log weigh-in"]).tap()
         let input = app.textFields["Body weight in kilograms"]
