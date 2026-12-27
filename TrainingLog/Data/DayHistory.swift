@@ -1,20 +1,21 @@
 import Foundation
 import SwiftData
 
-/// What the logging screen shows under each set (last time, best at this load) and the
+/// What the logging screen shows under each set (last time, best at this load), its target and the
 /// previous session's sets for load suggestions. Gives the same results as
 /// `ProgrammeEntry.dayHistory`, but reads only the set table rows for the day's exercises
 /// instead of decoding every workout.
 enum DayHistory {
     /// Rows per exercise read to open the logging screen: enough for the last few workouts,
     /// so last time, planned weights and the previous sets are right straight away.
-    /// Best-at-load needs every row and is read afterwards in the background.
+    /// Best and last at each load need every row and are read afterwards in the background.
     static let firstViewLimit = 40
 
     /// `current` is the workout being logged. It is left out, so its own saved sets never show as
     /// last time, or as the best to beat.
     /// `day` is the program day being logged. Last time and the previous sets come from that day if the
-    /// exercise has been logged on it, so A and B days keep their own. Best at a load covers every day.
+    /// exercise has been logged on it, so A and B days keep their own. So does the last time at each load, which
+    /// the target is built on. Best at a load covers every day.
     static func load(for exercises: [WorkoutExercise], in context: ModelContext, limit: Int? = nil,
                      excluding current: UUID? = nil, on day: UUID? = nil)
         throws -> [String: [ExerciseMetric: ProgrammeEntry.MovementHistory]] {
@@ -50,9 +51,11 @@ enum DayHistory {
         let failure = SetKind.failure.rawValue
         var lastRow: [ExerciseMetric: [Int: IndexedWorkoutSet]] = [:]
         var best: [ExerciseMetric: [Int: [Double: Int]]] = [:]
+        var lastAtLoad: [ExerciseMetric: [Int: [Double: IndexedWorkoutSet]]] = [:]
         var previous: [ExerciseMetric: [LoggedSet]] = [:]
-        // The same two for workouts of the day being logged.
+        // The same for workouts of the day being logged.
         var lastRowHere: [ExerciseMetric: [Int: IndexedWorkoutSet]] = [:]
+        var lastAtLoadHere: [ExerciseMetric: [Int: [Double: IndexedWorkoutSet]]] = [:]
         var previousHere: [ExerciseMetric: [LoggedSet]] = [:]
         var sessionSets: [ExerciseMetric: [LoggedSet]] = [:]
         var index = 0
@@ -92,6 +95,12 @@ enum DayHistory {
                         lastRowHere[metric, default: [:]][slot] = row
                     }
                     let load = metric.usesLoad ? (row.kilograms ?? 0) : 0
+                    if lastAtLoad[metric]?[slot]?[load].map({ done > ($0.completedAt ?? .distantPast) }) ?? true {
+                        lastAtLoad[metric, default: [:]][slot, default: [:]][load] = row
+                    }
+                    if isHere, lastAtLoadHere[metric]?[slot]?[load].map({ done > ($0.completedAt ?? .distantPast) }) ?? true {
+                        lastAtLoadHere[metric, default: [:]][slot, default: [:]][load] = row
+                    }
                     if reps > (best[metric]?[slot]?[load] ?? 0) {
                         best[metric, default: [:]][slot, default: [:]][load] = reps
                     }
@@ -111,6 +120,16 @@ enum DayHistory {
         }
         for (metric, slots) in best {
             history[metric, default: ProgrammeEntry.MovementHistory()].comparisons.bestAtLoad = slots
+        }
+        // The day's own come second, so they replace those from other days.
+        for source in [lastAtLoad, lastAtLoadHere] {
+            for (metric, slots) in source {
+                for (slot, loads) in slots {
+                    for (load, row) in loads {
+                        history[metric, default: ProgrammeEntry.MovementHistory()].comparisons.lastAtLoad[slot, default: [:]][load] = row.reps
+                    }
+                }
+            }
         }
         for (metric, sets) in previous.merging(previousHere, uniquingKeysWith: { _, here in here }) {
             history[metric, default: ProgrammeEntry.MovementHistory()].previous = sets

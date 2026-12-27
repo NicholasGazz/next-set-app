@@ -4,15 +4,28 @@ import XCTest
 final class NextSetTests: XCTestCase {
     func testTargetAtSelectedLoadAndSetPosition() {
         var lift = WorkoutExercise(name: "Bench", sets: [LoggedSet(weight: "80")], lowerReps: 8, upperReps: 12)
-        let history = SetHistory(bestAtLoad: [0: [80: 10, 85: 13], 1: [80: 12]])
+        let history = SetHistory(lastAtLoad: [0: [80: 10, 85: 13], 1: [80: 12]])
         XCTAssertEqual(ProgrammeEntry.target(lift, index: 0, history: history), 11)
         lift.sets[0].weight = "85"
-        XCTAssertEqual(ProgrammeEntry.target(lift, index: 0, history: history), 12)
+        XCTAssertEqual(ProgrammeEntry.target(lift, index: 0, history: history), 14, "One more, past the top of the range")
         lift.sets[0].weight = "90"
         XCTAssertEqual(ProgrammeEntry.target(lift, index: 0, history: history), 8)
         lift.sets[0].weight = "80"
         lift.isDeload = true
         XCTAssertEqual(ProgrammeEntry.target(lift, index: 0, history: history), 8)
+    }
+
+    /// Always one more than last time at that weight, wherever that is in the range (owner decision, 27 December 2026).
+    func testTargetIsOneMoreThanLastTimeWhateverTheRange() {
+        var curl = WorkoutExercise(name: "Curl", sets: [LoggedSet(weight: "20")], lowerReps: 10, upperReps: 14)
+        for (last, target) in [(11, 12), (14, 15), (16, 17), (8, 9)] {
+            // The best is higher, and doesn't count.
+            let history = SetHistory(bestAtLoad: [0: [20: 30]], lastAtLoad: [0: [20: last]])
+            XCTAssertEqual(ProgrammeEntry.target(curl, index: 0, history: history), target)
+        }
+        XCTAssertEqual(ProgrammeEntry.target(curl, index: 0, history: SetHistory()), 10, "Never done at this weight")
+        curl.isDeload = true
+        XCTAssertEqual(ProgrammeEntry.target(curl, index: 0, history: SetHistory(lastAtLoad: [0: [20: 14]])), 10)
     }
 
     func testDraftIsIsolatedAndMatchesStableMovementAfterReorder() throws {

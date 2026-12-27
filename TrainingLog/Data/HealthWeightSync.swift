@@ -40,8 +40,8 @@ enum HealthWeights {
     static let lastDateKey = "nextSetHealthLastDate"
     static let keys = [connectedKey, sendKey, stepsKey, managedKey, lastWeightKey, lastDateKey]
 
-    /// Off in the trial app: the current app already sends each weigh-in, and Health would keep both.
-    static var sendsByDefault: Bool { !AppEdition.isTrial }
+    /// Off beside Next Set: that app already sends each weigh-in, and Health would keep both.
+    static var sendsByDefault: Bool { !AppEdition.isBesideNextSet }
 
     /// Sending is on from the moment Health is connected, until it is turned off.
     static func isSending(_ defaults: UserDefaults = .standard) -> Bool {
@@ -58,6 +58,22 @@ enum HealthWeights {
         for change in try context.fetch(FetchDescriptor<HealthWeightChange>()) { context.delete(change) }
         try context.save()
         defaults.set(true, forKey: connectedKey)
+    }
+
+    /// Weigh-ins logged while sending was off, oldest first. Only those after the first one that was sent
+    /// count: Health may have earlier ones from somewhere else.
+    static func missed(in context: ModelContext, defaults: UserDefaults = .standard) throws -> [WeighIn] {
+        let managed = Set(defaults.stringArray(forKey: managedKey) ?? [])
+        guard defaults.bool(forKey: connectedKey), !managed.isEmpty else { return [] }
+        let rows = try context.fetch(FetchDescriptor<WeighIn>(sortBy: [SortDescriptor(\.recordedAt)]))
+        guard let first = rows.firstIndex(where: { managed.contains($0.id.uuidString) }) else { return [] }
+        return rows[first...].filter { !managed.contains($0.id.uuidString) }
+    }
+
+    /// Puts the missed ones in line. Only when the owner asks, as Health would keep any it already has twice.
+    static func queueMissed(in context: ModelContext, defaults: UserDefaults = .standard) throws {
+        for row in try missed(in: context, defaults: defaults) { try saved(row, isNew: true, in: context, defaults: defaults) }
+        try context.save()
     }
 
     /// Call before the save that stores the weigh-in, so both are stored or neither is.

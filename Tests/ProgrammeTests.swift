@@ -198,6 +198,8 @@ final class ProgrammeTests: XCTestCase {
         XCTAssertEqual(comparisons.last[1]?.reps, "8")
         XCTAssertEqual(comparisons.last[2]?.reps, "7")
         XCTAssertEqual(comparisons.best(for: 0, entry: exercise.sets[0]), 10)
+        XCTAssertEqual(comparisons.last(for: 0, entry: exercise.sets[0]), 9, "The newest one, not the best")
+        XCTAssertEqual(comparisons.lastAtLoad[2], [60: 12, 70: 7])
         XCTAssertEqual(comparisons.best(for: 2, entry: exercise.sets[2]), 7)
         XCTAssertEqual(try recent.exercises().first?.sets.map(\.programmeSetIndex), [0, 2])
     }

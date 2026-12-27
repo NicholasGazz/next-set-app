@@ -3,10 +3,17 @@ import Foundation
 struct SetHistory {
     var last: [Int: LoggedSet] = [:]
     var bestAtLoad: [Int: [Double: Int]] = [:]
+    /// Reps the last time each weight was lifted in each set. The target is one more.
+    var lastAtLoad: [Int: [Double: Int]] = [:]
 
     func best(for index: Int, entry: LoggedSet) -> Int? {
         guard !entry.mode.usesLoad || entry.kilograms != nil else { return nil }
         return bestAtLoad[index]?[entry.mode.usesLoad ? entry.kilograms ?? 0 : 0]
+    }
+
+    func last(for index: Int, entry: LoggedSet) -> Int? {
+        guard !entry.mode.usesLoad || entry.kilograms != nil else { return nil }
+        return lastAtLoad[index]?[entry.mode.usesLoad ? entry.kilograms ?? 0 : 0]
     }
 }
 
@@ -24,6 +31,7 @@ enum ProgrammeEntry {
                            before date: Date = .now) -> [String: [ExerciseMetric: MovementHistory]] {
         let wanted = Dictionary(grouping: exercises, by: \.key).mapValues { Set($0.map(\.mode)) }
         var result: [String: [ExerciseMetric: MovementHistory]] = [:]
+        var lastDone: [String: [ExerciseMetric: [Int: [Double: Date]]]] = [:]
         for session in sessions.sorted(by: { $0.startedAt > $1.startedAt }) {
             guard let end = session.finishedAt, let movements = try? session.exercises() else { continue }
             var latest: [String: [ExerciseMetric: [LoggedSet]]] = [:]
@@ -47,6 +55,11 @@ enum ProgrammeEntry {
                     if (entry.completedAt ?? .distantPast) > (result[key]?[entry.mode]?.comparisons.last[index]?.completedAt ?? .distantPast) {
                         result[key, default: [:]][entry.mode, default: MovementHistory()].comparisons.last[index] = entry
                     }
+                    let done = entry.completedAt ?? .distantPast
+                    if done > lastDone[key]?[entry.mode]?[index]?[load] ?? .distantPast {
+                        lastDone[key, default: [:]][entry.mode, default: [:]][index, default: [:]][load] = done
+                        result[key, default: [:]][entry.mode, default: MovementHistory()].comparisons.lastAtLoad[index, default: [:]][load] = reps
+                    }
                     let best = result[key]?[entry.mode]?.comparisons.bestAtLoad[index]?[load] ?? 0
                     if reps > best {
                         result[key, default: [:]][entry.mode, default: MovementHistory()].comparisons.bestAtLoad[index, default: [:]][load] = reps
@@ -65,11 +78,11 @@ enum ProgrammeEntry {
         return target(exercise, slot: index, entry: exercise.sets[index], history: history)
     }
 
+    /// One more than the last time at this weight in this set, even outside the rep range. The bottom of the
+    /// range when the weight is new, and on deload days.
     static func target(_ exercise: WorkoutExercise, slot: Int, entry: LoggedSet, history: SetHistory) -> Int {
-        let lower = exercise.lowerReps ?? 8
-        guard exercise.isDeload != true, let best = history.best(for: slot, entry: entry) else { return lower }
-        let upper = max(lower, exercise.upperReps ?? 12)
-        return max(lower, min(best, upper - 1) + 1)
+        guard exercise.isDeload != true, let last = history.last(for: slot, entry: entry) else { return exercise.lowerReps ?? 8 }
+        return last + 1
     }
 
     /// The weight a set opens with on the logging screen. A planned weight is a starting point:

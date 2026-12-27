@@ -402,6 +402,7 @@ final class SetTableTests: XCTestCase {
             XCTAssertEqual(sets(a?.previous), sets(e?.previous), exercise.name)
             XCTAssertEqual(last(a?.comparisons.last), last(e?.comparisons.last), exercise.name)
             XCTAssertEqual(a?.comparisons.bestAtLoad ?? [:], e?.comparisons.bestAtLoad ?? [:], exercise.name)
+            XCTAssertEqual(a?.comparisons.lastAtLoad ?? [:], e?.comparisons.lastAtLoad ?? [:], exercise.name)
             // The quick first read must already show the right last time and previous sets.
             XCTAssertEqual(sets(q?.previous), sets(e?.previous), exercise.name + " quick")
             XCTAssertEqual(last(q?.comparisons.last), last(e?.comparisons.last), exercise.name + " quick")

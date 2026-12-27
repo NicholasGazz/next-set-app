@@ -7,7 +7,7 @@ import Observation
     static func folder() async -> URL? { nil }
     nonisolated static func discard(_ url: URL) {}
 }
-enum AppSigning: String { case matches = "Matches", unknown = "Not found"; static let current = AppSigning.unknown }
+enum AppSigning: String { case matches = "Matches", differs = "Doesn’t match", unknown = "Not found"; static let current = AppSigning.unknown }
 enum BackupArchive {
     static let photoLimit = 64 * 1024 * 1024
     struct StagedPhoto { let id: UUID, date: Date, pose: String, kg: Double?, file: URL }
@@ -24,6 +24,7 @@ enum BackupArchive {
     var sending = false
     var problem: String?
     var weightRefused = false
+    func checkPermission() {}
     func connect(in: ModelContext) async throws {}
     func sendWaiting(in: ModelContext) async {}
     func steps(in: DateInterval) async throws -> [Date: Double] { [:] }

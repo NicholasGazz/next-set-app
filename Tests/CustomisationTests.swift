@@ -96,6 +96,15 @@ final class CustomisationTests: XCTestCase {
     }
 
     /// Next Set 2 sits beside Next Set, so it mustn't bring over a second reminder.
+    /// Signed with the certificate's own app ID, this app has taken Next Set's place, so it sends weigh-ins again.
+    func testTakingNextSetsPlaceEndsTheTrialLimits() {
+        XCTAssertFalse(AppEdition.isBeside(trial: true, signing: .matches))
+        XCTAssertTrue(AppEdition.isBeside(trial: true, signing: .differs))
+        XCTAssertTrue(AppEdition.isBeside(trial: true, signing: .unknown))
+        XCTAssertFalse(AppEdition.isBeside(trial: false, signing: .differs))
+        XCTAssertEqual(HealthWeights.sendsByDefault, !AppEdition.isBesideNextSet)
+    }
+
     func testRestoringIntoTheTrialAppLeavesOutWhatWouldClash() throws {
         XCTAssertTrue(AppEdition.isTrial, "project.yml sets the edition")
         let suite = "trial-\(UUID().uuidString)"

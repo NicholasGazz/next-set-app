@@ -19,7 +19,12 @@ final class HealthLink: WeightDestination {
     @ObservationIgnored private let kilogram = HKUnit.gramUnit(with: .kilo)
 
     /// iOS says whether saving weight is allowed. It never says whether reading steps is.
-    var weightRefused: Bool { store.authorizationStatus(for: weight) == .sharingDenied }
+    private(set) var weightRefused = false
+
+    /// It can be changed in the Health app at any time, so it is looked up again each time this app opens.
+    func checkPermission() {
+        weightRefused = Self.isAvailable && store.authorizationStatus(for: weight) == .sharingDenied
+    }
 
     /// Shows Apple's permission screen the first time.
     func connect(in context: ModelContext) async throws {
@@ -29,6 +34,7 @@ final class HealthLink: WeightDestination {
 
     private func askPermission() async throws {
         try await store.requestAuthorization(toShare: [weight], read: [stepCount])
+        checkPermission()
     }
 
     /// Settings can move to a new phone without Health's permission, so it is asked for again.
@@ -38,6 +44,7 @@ final class HealthLink: WeightDestination {
 
     /// Sends the weigh-ins that are waiting, if sending is on.
     func sendWaiting(in context: ModelContext) async {
+        checkPermission()
         guard Self.isAvailable, HealthWeights.isSending() else { return }
         guard !sending else {
             sendAgain = true
@@ -52,8 +59,9 @@ final class HealthLink: WeightDestination {
                 try await HealthWeights.send(in: context, to: self)
                 problem = nil
             } catch {
+                checkPermission()
                 problem = weightRefused
-                    ? "Next Set isn’t allowed to save weight. Open the Health app, tap your picture, then Apps, then \(AppEdition.name), and turn Weight on."
+                    ? "Next Set isn’t allowed to save weight. Open the Health app, tap your picture, then Apps, then \(AppEdition.name). Allow it to save Weight, not only to read it."
                     : "Apple Health didn’t take it: \(error.localizedDescription)"
             }
         } while sendAgain

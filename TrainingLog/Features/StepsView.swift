@@ -7,7 +7,7 @@ struct HealthConnectPanel: View {
     var body: some View {
         Panel {
             DashboardHeading(title: "Steps")
-            Text("Connect Apple Health to see your steps here, next to your weight. \(AppEdition.isTrial ? "Weigh-ins stay here unless you turn on sending in Settings." : "Your weigh-ins will go to Health by themselves too.")")
+            Text("Connect Apple Health to see your steps here, next to your weight. \(AppEdition.isBesideNextSet ? "Weigh-ins stay here unless you turn on sending in Settings." : "Your weigh-ins will go to Health by themselves too.")")
                 .font(.subheadline).foregroundStyle(DashboardStyle.secondary)
             HealthConnectButton().buttonStyle(DashboardAction(primary: false))
         }
@@ -404,6 +404,9 @@ struct HealthSettingsView: View {
     @AppStorage(HealthWeights.stepsKey) private var showSteps = true
     @AppStorage(HealthWeights.lastWeightKey) private var lastWeight = 0.0
     @AppStorage(HealthWeights.lastDateKey) private var lastDate = 0.0
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var missed = 0
+    @State private var problem: String?
 
     var body: some View {
         ThemedList {
@@ -413,7 +416,15 @@ struct HealthSettingsView: View {
                 Section {
                     Toggle("Send weigh-ins", isOn: $sendWeighIns).accessibilityIdentifier("health.send")
                 } footer: {
-                    Note("A weigh-in goes to Health when you save it. If you edit or delete it later, Health changes too. Weigh-ins from before you connected aren’t sent, so none are doubled up.\(AppEdition.isTrial ? " Leave this off while Next Set is sending yours, or Health gets each one twice." : "")")
+                    Note("A weigh-in goes to Health when you save it. If you edit or delete it later, Health changes too. Weigh-ins from before you connected aren’t sent, so none are doubled up.\(AppEdition.isBesideNextSet ? " Leave this off while Next Set is sending yours, or Health gets each one twice." : "")")
+                }
+                if sendWeighIns && missed > 0 {
+                    Section {
+                        Button(missed == 1 ? "Send 1 missed weigh-in" : "Send \(missed) missed weigh-ins", action: sendMissed)
+                            .accessibilityIdentifier("health.sendMissed")
+                    } footer: {
+                        Note("Logged while sending was off. Send them only if they aren’t in Health already, or it gets them twice.")
+                    }
                 }
                 Section {
                     Toggle("Show steps", isOn: $showSteps).accessibilityIdentifier("health.steps")
@@ -427,19 +438,38 @@ struct HealthSettingsView: View {
                             .foregroundStyle(DashboardStyle.caution)
                     }
                 } footer: {
-                    Note("To change what Next Set is allowed to use, open the Health app, tap your picture, then Apps, then \(AppEdition.name).")
+                    Note("To change what Next Set is allowed to use, open the Health app, tap your picture, then Apps, then \(AppEdition.name). Saving weight and reading it are allowed separately, so Full Access to read isn’t enough.")
                 }
             } else {
                 Section {
                     HealthConnectButton()
                 } footer: {
-                    Note("Next Set asks to save your weight and to read your steps. \(AppEdition.isTrial ? "Physique then shows your steps. Sending weigh-ins starts turned off, so Health doesn’t get each one twice." : "New weigh-ins then go to Health by themselves, and Physique shows your steps.")")
+                    Note("Next Set asks to save your weight and to read your steps. \(AppEdition.isBesideNextSet ? "Physique then shows your steps. Sending weigh-ins starts turned off, so Health doesn’t get each one twice." : "New weigh-ins then go to Health by themselves, and Physique shows your steps.")")
                 }
             }
         }
         .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: sendWeighIns) { Task { await HealthLink.shared.sendWaiting(in: context) } }
+        .task(id: scenePhase) {
+            HealthLink.shared.checkPermission()
+            countMissed()
+        }
+        .alert("Weigh-ins not sent", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        } message: { Text(problem ?? "") }
+    }
+
+    private func countMissed() { missed = (try? HealthWeights.missed(in: context).count) ?? 0 }
+
+    private func sendMissed() {
+        do { try HealthWeights.queueMissed(in: context) } catch { problem = error.localizedDescription }
+        countMissed()
+        Task {
+            await HealthLink.shared.sendWaiting(in: context)
+            // They stay in line, and go by themselves once Health takes them.
+            if let refused = HealthLink.shared.problem { problem = refused }
+        }
     }
 
     private var lastSent: String {

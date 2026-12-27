@@ -310,6 +310,10 @@ final class DaySheetTests: XCTestCase {
         }
         XCTAssertEqual(try open(heavy).cards[0].rows[0].set.weight, "100")
         XCTAssertEqual(try open(light).cards[0].rows[0].set.weight, "80")
+        // The target follows the same day too. A weight never lifted on it uses the other day's.
+        try log(light, "100", "5", daysAgo: 1)
+        let sheet = try open(heavy)
+        XCTAssertEqual(sheet.history[sheet.cards[0].id]?.lastAtLoad[0], [100: 10, 80: 8])
     }
 
     @MainActor

@@ -151,6 +151,41 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(health.entries.mapValues(\.kilograms), [sent.id: 80.5])
     }
 
+    /// 4.2.0 left sending off after the app took Next Set's place, so some weigh-ins were never sent.
+    @MainActor
+    func testMissedWeighInsAreSentOnlyWhenAsked() async throws {
+        let container = try store()
+        let context = container.mainContext
+        let health = FakeHealth()
+        func weigh(_ kilograms: Double, day: Double) throws -> WeighIn {
+            let row = WeighIn(kilograms: kilograms, recordedAt: date.addingTimeInterval(day * 86_400))
+            context.insert(row)
+            try HealthWeights.saved(row, isNew: true, in: context, defaults: defaults)
+            try context.save()
+            return row
+        }
+        let before = try weigh(84, day: 0)
+        XCTAssertTrue(try HealthWeights.missed(in: context, defaults: defaults).isEmpty, "Not connected yet")
+        try HealthWeights.connect(in: context, defaults: defaults)
+        XCTAssertTrue(try HealthWeights.missed(in: context, defaults: defaults).isEmpty, "Nothing sent yet, so nothing missed")
+        let sent = try weigh(83, day: 1)
+        defaults.set(false, forKey: HealthWeights.sendKey)
+        let missed = [try weigh(82, day: 2), try weigh(81, day: 3)]
+        defaults.set(true, forKey: HealthWeights.sendKey)
+        let after = try weigh(80, day: 4)
+        try await HealthWeights.send(in: context, to: health, defaults: defaults)
+        XCTAssertEqual(Set(health.entries.keys), [sent.id, after.id], "None are sent by themselves")
+        XCTAssertEqual(try HealthWeights.missed(in: context, defaults: defaults).map(\.id), missed.map(\.id))
+
+        try HealthWeights.queueMissed(in: context, defaults: defaults)
+        XCTAssertTrue(try HealthWeights.missed(in: context, defaults: defaults).isEmpty)
+        try await HealthWeights.send(in: context, to: health, defaults: defaults)
+        XCTAssertEqual(health.entries.mapValues(\.kilograms), [sent.id: 83, missed[0].id: 82, missed[1].id: 81, after.id: 80])
+        XCTAssertNil(health.entries[before.id], "From before connecting")
+        // From now on they follow corrections, like any other.
+        XCTAssertTrue(HealthWeights.isManaged(missed[0].id, defaults: defaults))
+    }
+
     @MainActor
     func testOneThatFailsWaitsWithoutHoldingUpTheRest() async throws {
         let container = try store()
