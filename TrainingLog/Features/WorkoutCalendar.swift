@@ -16,6 +16,11 @@ struct WorkoutCalendar: View {
     /// Program day names, to title each workout.
     @State private var dayNames: [UUID: String] = [:]
     @State private var unreadable = false
+    /// Which way the month and the day last moved, so the new one comes in from that side.
+    @State private var monthForward = true
+    @State private var dayForward = true
+    @Namespace private var ring
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var calendar: Calendar {
         var calendar = Calendar.current
@@ -27,14 +32,14 @@ struct WorkoutCalendar: View {
         let revision = DataRevision.shared.value
         ScrollView {
             VStack(alignment: .leading, spacing: DashboardStyle.space(14)) {
-                Panel(inset: 10) { monthGrid }
-                DashboardHeading(title: day.formatted(.australian.weekday(.wide).day().month(.wide))).padding(.horizontal, 4)
-                if unreadable {
-                    ReadFailure(what: "this day", retry: { loadMonth(); loadDay() })
-                } else if sessions.isEmpty {
-                    Text("No workout on this day.").font(.subheadline).foregroundStyle(DashboardStyle.secondary).padding(.horizontal, 4)
+                Panel(inset: 10) {
+                    ZStack(alignment: .top) {
+                        monthGrid.id(month).transition(.arriving(forward: monthForward, reduce: reduceMotion))
+                    }
                 }
-                ForEach(sessions) { session in workoutCard(session) }
+                ZStack(alignment: .topLeading) {
+                    workouts.id(day).transition(.arriving(forward: dayForward, reduce: reduceMotion))
+                }
             }
             .padding(16)
         }
@@ -76,6 +81,20 @@ struct WorkoutCalendar: View {
         .alert("Workout not deleted", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") {}
         } message: { Text(failure ?? "") }
+    }
+
+    /// The chosen day's name and what was done on it.
+    private var workouts: some View {
+        VStack(alignment: .leading, spacing: DashboardStyle.space(14)) {
+            DashboardHeading(title: day.formatted(.australian.weekday(.wide).day().month(.wide))).padding(.horizontal, 4)
+            if unreadable {
+                ReadFailure(what: "this day", retry: { loadMonth(); loadDay() })
+            } else if sessions.isEmpty {
+                Text("No workout on this day.").font(.subheadline).foregroundStyle(DashboardStyle.secondary).padding(.horizontal, 4)
+            }
+            ForEach(sessions) { session in workoutCard(session) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func workoutCard(_ session: WorkoutSession) -> some View {
@@ -162,7 +181,7 @@ struct WorkoutCalendar: View {
         let didTrain = trained.contains(calendar.startOfDay(for: date))
         let future = date > .now
         return Button {
-            day = calendar.startOfDay(for: date)
+            choose(calendar.startOfDay(for: date))
         } label: {
             Text(calendar.component(.day, from: date).formatted())
                 .font(.body.weight(didTrain ? .semibold : .regular)).numeric()
@@ -172,7 +191,12 @@ struct WorkoutCalendar: View {
                 .background(didTrain ? DashboardStyle.highlightColour : Color.clear, in: Circle())
                 .overlay { if calendar.isDateInToday(date) && !didTrain { Circle().strokeBorder(accent.accent.opacity(0.6), lineWidth: 1.5) } }
                 .padding(4)
-                .overlay { if selected { Circle().strokeBorder(accent.accent, lineWidth: 2.5) } }
+                .overlay {
+                    if selected {
+                        Circle().strokeBorder(accent.accent, lineWidth: 2.5)
+                            .matchedGeometryEffect(id: reduceMotion ? "\(date)" : "ring", in: ring)
+                    }
+                }
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -184,7 +208,22 @@ struct WorkoutCalendar: View {
 
     private func shift(_ months: Int) {
         guard let next = calendar.date(byAdding: .month, value: months, to: month), next <= .now else { return }
-        month = next
+        Haptic.tick()
+        monthForward = months > 0
+        withAnimation(Motion.period(reduceMotion)) {
+            month = next
+            loadMonth()
+        }
+    }
+
+    private func choose(_ date: Date) {
+        guard date != day else { return }
+        Haptic.tick()
+        dayForward = date > day
+        withAnimation(Motion.period(reduceMotion)) {
+            day = date
+            loadDay()
+        }
     }
 
     private func loadMonth() {

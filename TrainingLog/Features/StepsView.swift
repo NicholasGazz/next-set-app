@@ -119,6 +119,7 @@ struct StepsPanel: View {
     /// The hint goes once a value has been read on any chart.
     @AppStorage("chartReadOnce") private var used = false
     @ScaledMetric(relativeTo: .caption2) private var axisWidth: CGFloat = 38
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var highlight: Color { DashboardStyle.highlightColour }
     /// The same colour as the body weight graph.
@@ -141,8 +142,8 @@ struct StepsPanel: View {
             Panel {
                 if let history {
                     AdaptiveRow(spacing: 12) {
-                        Figure(label: "Today so far", value: today.map(StepHistory.count) ?? "–")
-                        Figure(label: "Daily average", value: history.average.map(StepHistory.count) ?? "–")
+                        Figure(label: "Today so far", value: today.map(StepHistory.count) ?? "–", number: today ?? 0)
+                        Figure(label: "Daily average", value: history.average.map(StepHistory.count) ?? "–", number: history.average ?? 0)
                     }
                     if history.isEmpty {
                         Text("Health has no steps for these days. If it should, open the Health app, tap your picture, then Apps, then \(AppEdition.name), and turn Steps on.")
@@ -155,7 +156,7 @@ struct StepsPanel: View {
                         ForEach(StepRange.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Toggle("Show weight above steps", isOn: $withWeight).font(.subheadline)
+                    Toggle("Show weight above steps", isOn: $withWeight.animation(Motion.period(reduceMotion))).font(.subheadline)
                         .accessibilityIdentifier("physique.stepsWithWeight")
                 } else if let problem {
                     Text("Couldn’t read your steps").font(.headline)
@@ -186,9 +187,11 @@ struct StepsPanel: View {
             let day = Calendar.current.startOfDay(for: .now)
             let now = page == 0 ? steps : try await HealthLink.shared.steps(in: StepHistory.dates(.week, page: 0))
             guard !Task.isCancelled else { return }
-            today = now[day]
-            loaded = Loaded(range: range, page: page, steps: steps)
-            problem = nil
+            withAnimation(loaded == nil ? nil : Motion.period(reduceMotion)) {
+                today = now[day]
+                loaded = Loaded(range: range, page: page, steps: steps)
+                problem = nil
+            }
         } catch {
             guard !Task.isCancelled else { return }
             loaded = nil
@@ -274,7 +277,7 @@ struct StepsPanel: View {
         let half = history.range == .week ? 0.33 : 0.42
         let labels = history.labelled()
         return Chart {
-            ForEach(history.bars) { bar in
+            ForEach(history.bars, id: \.fromEnd) { bar in
                 if let steps = bar.steps {
                     RectangleMark(xStart: .value("Start", Double(bar.id) - half), xEnd: .value("End", Double(bar.id) + half),
                                   yStart: .value("From", 0.0), yEnd: .value("Steps", steps))
@@ -305,6 +308,8 @@ struct StepsPanel: View {
         .chartOverlay { touch($0, count: history.bars.count) }
         .chartTextSize()
         .frame(height: 170)
+        .animation(Motion.read(reduceMotion), value: selected)
+        .reshapes("\(history.range.rawValue)|\(history.bars.last?.end ?? .distantPast)", reduce: reduceMotion)
         .accessibilityIdentifier("physique.stepsChart")
     }
 
@@ -313,7 +318,7 @@ struct StepsPanel: View {
         let base = ticks.first ?? 0
         return Chart {
             if Appearance.shared.custom.chartStyle != .line {
-                ForEach(history.bars) { bar in
+                ForEach(history.bars, id: \.fromEnd) { bar in
                     if let kilograms = bar.kilograms {
                         AreaMark(x: .value("Day", Double(bar.id)), yStart: .value("Lowest, kg", base), yEnd: .value("kg", kilograms))
                             .foregroundStyle(DashboardStyle.glow(weightColour))
@@ -321,7 +326,7 @@ struct StepsPanel: View {
                     }
                 }
             }
-            ForEach(history.bars) { bar in
+            ForEach(history.bars, id: \.fromEnd) { bar in
                 if let kilograms = bar.kilograms {
                     LineMark(x: .value("Day", Double(bar.id)), y: .value("kg", kilograms))
                         .foregroundStyle(weightColour)
@@ -340,6 +345,8 @@ struct StepsPanel: View {
         .chartTextSize()
         .chartOverlay { touch($0, count: history.bars.count) }
         .frame(height: 120)
+        .animation(Motion.read(reduceMotion), value: selected)
+        .reshapes("\(history.range.rawValue)|\(history.bars.last?.end ?? .distantPast)", reduce: reduceMotion)
         .accessibilityIdentifier("physique.stepsWeightChart")
     }
 

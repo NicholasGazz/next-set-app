@@ -83,12 +83,13 @@ struct LoggingSettingsView: View {
                     ForEach(steps, id: \.self) { Text("\($0.kilogramText) kg").tag($0) }
                 }
                 if store.custom.oldTracker { Toggle("Next skips to reps", isOn: $store.custom.nextSkipsWeight) }
-                Toggle("Vibrate when a set saves", isOn: $store.custom.haptics)
+                Toggle("Haptics", isOn: $store.custom.haptics)
             } header: {
                 ListHeading("Entering sets")
             } footer: {
                 Note("Weight steps adds − and + buttons above the keyboard while you type a weight."
-                     + (store.custom.oldTracker ? " Next skips to reps moves from one set's reps straight to the next set's reps, since weights are filled in for you." : ""))
+                     + (store.custom.oldTracker ? " Next skips to reps moves from one set's reps straight to the next set's reps, since weights are filled in for you." : "")
+                     + " Haptics are the small taps you feel when you save, choose or finish something, in the whole app.")
             }
             Section(heading: "Targets") {
                 Picker("Show target as", selection: $store.custom.targetStyle) {

@@ -301,6 +301,18 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(month.average, 5_000)
     }
 
+    /// The graph moves a bar to its new place only if it is known as the same day.
+    func testADayKeepsItsBarWhenTheRangeGrows() {
+        let counts = steps(0...59) { _ in 8_000 }
+        let week = history(.week, counts), month = history(.month, counts)
+        XCTAssertEqual(week.bars.map(\.fromEnd), Array((0...6).reversed()))
+        XCTAssertEqual(Set(month.bars.map(\.fromEnd)).count, month.bars.count)
+        for bar in week.bars {
+            XCTAssertEqual(month.bars.first { $0.fromEnd == bar.fromEnd }?.end, bar.end)
+        }
+        XCTAssertEqual(history(.halfYear, counts).bars.last?.fromEnd, 0)
+    }
+
     func testTrendWords() {
         let falling = (1...29).map { (date: day($0), kg: 80 + Double($0) * 0.05) }
         let up = history(.month, steps(0...59) { $0 < 30 ? 11_000 : 10_000 }, weights: falling)

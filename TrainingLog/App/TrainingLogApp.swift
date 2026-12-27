@@ -10,6 +10,11 @@ struct TrainingLogApp: App {
     @State private var state = OpeningState.idle
     @State private var confirmingRecovery = false
     @State private var recoveryFailed = false
+    /// The app icon is still over the app.
+    @State private var covered = OpeningView.isWanted
+    /// The app is behind the icon, ready to be seen.
+    @State private var revealed = false
+    @State private var isFirstOpen = false
 
     init() {
         #if DEBUG && targetEnvironment(simulator)
@@ -26,36 +31,41 @@ struct TrainingLogApp: App {
 
     var body: some Scene {
         WindowGroup {
-            switch state {
-            case .idle, .opening:
-                VStack(spacing: 12) {
-                    ProgressView("Opening your training log…")
-                    if StoreCheckpoint.isFirstOpen(TrainingStore.applicationURL) {
-                        Text("After an update, the first launch can take a minute while your history is prepared.")
-                            .font(.footnote).foregroundStyle(DashboardStyle.secondary).multilineTextAlignment(.center)
-                    }
-                }
-                .padding()
-                .task { if case .idle = state { await open() } }
-            case .ready(let store):
-                RootView().modelContainer(store)
-            case .failed:
-                ContentUnavailableView {
-                    Label("Couldn’t open your training log", systemImage: "externaldrive.badge.exclamationmark")
-                } description: {
-                    Text(recoveryFailed ? "The copy from before the update couldn’t be opened either. It’s still saved on this iPhone."
-                                        : "Nothing was deleted. Try again, or restart your iPhone and open Next Set again.")
-                        .foregroundStyle(DashboardStyle.secondary)
-                } actions: {
-                    Button("Try again") { Task { await open() } }.buttonStyle(DashboardAction())
-                    if FileManager.default.fileExists(atPath: StoreCheckpoint.directory(for: TrainingStore.applicationURL).appendingPathComponent("original").path) {
-                        Button("Use the copy from before the update") { confirmingRecovery = true }.buttonStyle(DashboardAction(primary: false))
-                    }
-                }
-                .confirmationDialog("Use the copy from before the update?", isPresented: $confirmingRecovery, titleVisibility: .visible) {
-                    Button("Use that copy", role: .destructive) { Task { await open(recovering: true) } }
-                } message: { Text("Next Set keeps a copy of the files it has now, then tries the update again from the older copy. Sets logged since the update won’t show.") }
+            ZStack {
+                content
+                if covered { OpeningView(ready: isReady, isFirstOpen: isFirstOpen, reveal: { revealed = true }, done: { covered = false }) }
             }
+            .task { if case .idle = state { await open() } }
+        }
+    }
+
+    private var isReady: Bool {
+        if case .ready = state { return true }
+        return false
+    }
+
+    @ViewBuilder private var content: some View {
+        switch state {
+        case .idle, .opening:
+            if !covered { OpeningMessage(isFirstOpen: isFirstOpen) }
+        case .ready(let store):
+            if revealed || !covered { RootView().modelContainer(store) }
+        case .failed:
+            ContentUnavailableView {
+                Label("Couldn’t open your training log", systemImage: "externaldrive.badge.exclamationmark")
+            } description: {
+                Text(recoveryFailed ? "The copy from before the update couldn’t be opened either. It’s still saved on this iPhone."
+                                    : "Nothing was deleted. Try again, or restart your iPhone and open Next Set again.")
+                    .foregroundStyle(DashboardStyle.secondary)
+            } actions: {
+                Button("Try again") { Task { await open() } }.buttonStyle(DashboardAction())
+                if FileManager.default.fileExists(atPath: StoreCheckpoint.directory(for: TrainingStore.applicationURL).appendingPathComponent("original").path) {
+                    Button("Use the copy from before the update") { confirmingRecovery = true }.buttonStyle(DashboardAction(primary: false))
+                }
+            }
+            .confirmationDialog("Use the copy from before the update?", isPresented: $confirmingRecovery, titleVisibility: .visible) {
+                Button("Use that copy", role: .destructive) { Task { await open(recovering: true) } }
+            } message: { Text("Next Set keeps a copy of the files it has now, then tries the update again from the older copy. Sets logged since the update won’t show.") }
         }
     }
 
@@ -64,6 +74,7 @@ struct TrainingLogApp: App {
         case .idle, .failed: state = .opening
         case .opening, .ready: return
         }
+        isFirstOpen = StoreCheckpoint.isFirstOpen(TrainingStore.applicationURL)
         // The app may have been started before the phone was unlocked, when settings can't be read.
         // It is on screen now, so read them again before anything uses them.
         try? SavedCustomisation.recover()
@@ -78,6 +89,7 @@ struct TrainingLogApp: App {
             state = .ready(container)
         } catch {
             recoveryFailed = recovering
+            covered = false
             state = .failed
         }
     }

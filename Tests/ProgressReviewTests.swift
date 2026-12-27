@@ -81,6 +81,7 @@ final class ProgressReviewTests: XCTestCase {
         XCTAssertEqual(review.previous, ProgressReview.Totals(sessions: 1, sets: 6, volume: 3600))
         XCTAssertEqual(ProgressReview.percent(review.totals.volume, from: review.previous.volume), 1)
         XCTAssertEqual(review.bars.map(\.volume), [0, 1500, 0, 2137.5, 0, 0, 0])
+        XCTAssertEqual(review.bars.map(\.id), Array(0...6), "A weekday keeps its bar from week to week")
         XCTAssertEqual(review.averageWeight, 104.5)
         XCTAssertEqual(review.previousWeight, 106)
 
@@ -165,6 +166,7 @@ final class ProgressReviewTests: XCTestCase {
         XCTAssertEqual(review.totals.sessions, 3)
         XCTAssertEqual(review.previous.sessions, 2)
         XCTAssertEqual(review.bars.map { calendar.component(.month, from: $0.start) }, [6, 7, 8, 9, 10, 11])
+        XCTAssertEqual(review.bars.map(\.id), (6...11).map { 2026 * 12 + $0 }, "A month is the same bar wherever it is shown")
         XCTAssertEqual(review.bars.map(\.volume), [0, 1500, 0, 0, 3000, 4500])
         XCTAssertEqual(Set(review.trainedDays.map { calendar.component(.day, from: $0) }), [1, 30])
         XCTAssertEqual(review.body.map(\.site), ["Waist"])

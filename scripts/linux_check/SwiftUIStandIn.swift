@@ -50,6 +50,7 @@ protocol DynamicProperty {}
 @propertyWrapper @dynamicMemberLookup struct Binding<V> {
     init(get: @escaping () -> V, set: @escaping (V) -> Void) {}
     init(projectedValue: Binding<V>) {}
+    func animation(_ a: Animation? = .default) -> Binding<V> { self }
     static func constant(_ v: V) -> Binding<V> { fatalError() }
     var wrappedValue: V { get { fatalError() } nonmutating set {} }
     var projectedValue: Binding<V> { self }
@@ -152,6 +153,7 @@ extension Shape { var body: ShapeBody { ShapeBody() } }
 protocol InsettableShape: Shape {}
 extension Shape {
     func fill<S: ShapeStyle>(_ s: S) -> Mod { Mod() }
+    func fill<S: ShapeStyle>(_ s: S, style: FillStyle) -> Mod { Mod() }
     func stroke<S: ShapeStyle>(_ s: S, lineWidth: CGFloat = 1) -> Mod { Mod() }
     func stroke<S: ShapeStyle>(_ s: S, style: StrokeStyle) -> Mod { Mod() }
     func trim(from: CGFloat = 0, to: CGFloat = 1) -> AnyShape { AnyShape() }
@@ -166,7 +168,9 @@ struct Circle: InsettableShape {}
 struct Capsule: InsettableShape {}
 struct RoundedRectangle: InsettableShape { init(cornerRadius: CGFloat) {} }
 struct UnevenRoundedRectangle: InsettableShape { init(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0) {} }
-struct Path: Shape { init(_ b: (inout Path) -> Void) {}; init(ellipseIn: CGRect) {}; init(roundedRect: CGRect, cornerRadius: CGFloat) {}; mutating func addLines(_ p: [CGPoint]) {}; mutating func closeSubpath() {}; mutating func move(to: CGPoint) {}; mutating func addLine(to: CGPoint) {} }
+struct Path: Shape { init(_ b: (inout Path) -> Void) {}; init(ellipseIn: CGRect) {}; init(roundedRect: CGRect, cornerRadius: CGFloat) {}; mutating func addLines(_ p: [CGPoint]) {}; mutating func closeSubpath() {}; mutating func move(to: CGPoint) {}; mutating func addLine(to: CGPoint) {}; mutating func addRect(_ r: CGRect) {}; mutating func addEllipse(in r: CGRect) {} }
+struct FillStyle { init(eoFill: Bool = false, antialiased: Bool = true) {} }
+protocol Animatable { associatedtype AnimatableData; var animatableData: AnimatableData { get set } }
 extension Shape where Self == Capsule { static var capsule: Capsule { Capsule() } }
 extension Shape where Self == Circle { static var circle: Circle { Circle() } }
 extension Shape where Self == RoundedRectangle { static func rect(cornerRadius: CGFloat) -> RoundedRectangle { .init(cornerRadius: cornerRadius) } }
@@ -185,12 +189,15 @@ struct Font: Hashable {
 struct Animation: Equatable {
     static func spring(response: Double = 0.5, dampingFraction: Double = 0.8, blendDuration: Double = 0) -> Animation { Animation() }
     static func easeOut(duration: Double) -> Animation { Animation() }
+    static func linear(duration: Double) -> Animation { Animation() }
+    static func timingCurve(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, duration: Double = 0.35) -> Animation { Animation() }
+    func delay(_ d: Double) -> Animation { self }
     static let `default` = Animation()
 }
 @discardableResult func withAnimation<R>(_ a: Animation? = .default, _ b: () throws -> R) rethrows -> R { try b() }
 struct Transaction { var animation: Animation?; var disablesAnimations = false; init() {} }
 func withTransaction<R>(_ t: Transaction, _ b: () throws -> R) rethrows -> R { try b() }
-struct AnyTransition { static let opacity = AnyTransition(); static func move(edge: Edge) -> AnyTransition { .init() }; func combined(with o: AnyTransition) -> AnyTransition { self } }
+struct AnyTransition { static let opacity = AnyTransition(); static func move(edge: Edge) -> AnyTransition { .init() }; static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition { .init() }; static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition { .init() }; static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition { .init() }; func combined(with o: AnyTransition) -> AnyTransition { self } }
 struct ContentTransition { static let opacity = Self(), interpolate = Self(); static func numericText(value: Double) -> Self { .init() } }
 enum Edge { case top, bottom, leading, trailing; struct Set: OptionSet { let rawValue: Int; static let top = Set(rawValue: 1), bottom = Set(rawValue: 2), leading = Set(rawValue: 4), trailing = Set(rawValue: 8), horizontal = Set(rawValue: 12), vertical = Set(rawValue: 3), all = Set(rawValue: 15) } }
 struct EdgeInsets { var top: CGFloat { 0 }; init(top: CGFloat = 0, leading: CGFloat = 0, bottom: CGFloat = 0, trailing: CGFloat = 0) {} }
@@ -709,6 +716,8 @@ class UNUserNotificationCenter: @unchecked Sendable {
 }
 
 enum AccessibilityNotification { struct Announcement { init(_ t: String) {}; func post() {} } }
+@MainActor final class UISelectionFeedbackGenerator { init() {}; func selectionChanged() {} }
+@MainActor final class UINotificationFeedbackGenerator { enum FeedbackType { case success, warning, error }; init() {}; func notificationOccurred(_ t: FeedbackType) {} }
 @MainActor final class UIImpactFeedbackGenerator { enum FeedbackStyle { case light, medium, heavy }; init(style: FeedbackStyle) {}; func impactOccurred() {} }
 struct AccessibilityActionKind { static let `default` = Self(), escape = Self(), magicTap = Self() }
 struct Grid<C: View>: Leaf { init(alignment: Alignment = .center, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil, @ViewBuilder content: () -> C) {} }

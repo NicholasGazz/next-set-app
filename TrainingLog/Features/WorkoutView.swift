@@ -38,7 +38,6 @@ struct ClassicDayView: View {
     @State private var startedAt: Date?
     /// When the workout that the next save adds to began. Nil if the next save starts one.
     @State private var workoutDate: Date?
-    @State private var savedCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var historyToken = UUID()
     @FocusState private var focusedField: FieldID?
@@ -56,6 +55,12 @@ struct ClassicDayView: View {
             for (row, set) in exercise.sets.enumerated() where !set.canComplete && doneSets(exercise, row: row).isEmpty { return set.id }
         }
         return nil
+    }
+
+    /// Every set of the day is saved.
+    private var isFinished: Bool {
+        exercises.contains { !$0.sets.isEmpty }
+            && exercises.allSatisfy { exercise in exercise.sets.indices.allSatisfy { !doneSets(exercise, row: $0).isEmpty } }
     }
 
     private var fieldOrder: [FieldID] {
@@ -178,7 +183,6 @@ struct ClassicDayView: View {
         }
         .onDisappear { flushDraft() }
         .task { if !loaded { loadEntries() } }
-        .sensoryFeedback(trigger: savedCount) { _, _ in Appearance.shared.custom.haptics ? SensoryFeedback.success : nil }
         .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: { Text(problem?.detail ?? "") }
@@ -383,6 +387,7 @@ struct ClassicDayView: View {
 
     /// The − and + buttons above the keyboard for the weight being typed.
     private func adjust(_ id: UUID, by step: Double) {
+        Haptic.tick()
         for e in exercises.indices {
             guard let s = exercises[e].sets.firstIndex(where: { $0.id == id }) else { continue }
             let next = max(0, (((exercises[e].sets[s].kilograms ?? 0) + step) * 1000).rounded() / 1000)
@@ -562,8 +567,8 @@ struct ClassicDayView: View {
             return
         }
         DayEntryDraft.clear(plan.id)
-        savedCount += 1
         withAnimation(Motion.save(reduceMotion)) { keepSavedSets(in: workout) }
+        if isFinished { Haptic.finish() } else { Haptic.tap() }
     }
 
     /// Sets just saved stay in their rows as done, and rows not reached yet keep their weights.

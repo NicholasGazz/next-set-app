@@ -42,6 +42,13 @@ private struct OneRepMaxTab: View {
     @State private var editing: OneRepMax?
     @State private var deleting: OneRepMax?
     @State private var failed = false
+    /// The lift whose best has just been beaten, and by how much.
+    @State private var record: NewBest?
+
+    private struct NewBest: Equatable {
+        let key: String
+        let gain: Double
+    }
 
     private var lifts: [TrackedLift] { Appearance.shared.custom.lifts }
 
@@ -87,7 +94,9 @@ private struct OneRepMaxTab: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Log 1RM", systemImage: "plus") { adding = true } }
             }
-            .sheet(isPresented: $adding) { OneRepMaxEditor(lift: selected) }
+            .sheet(isPresented: $adding) {
+                OneRepMaxEditor(lift: selected, onNewBest: { key, gain in show(NewBest(key: key, gain: gain)) })
+            }
             .sheet(item: $editing) { OneRepMaxEditor(record: $0) }
             .confirmationDialog("Delete this 1RM?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { row in
@@ -99,6 +108,18 @@ private struct OneRepMaxTab: View {
         }
         .sensoryFeedback(trigger: selectedKey) { _, _ in Appearance.shared.custom.haptics ? .selection : nil }
     }
+
+    /// Lights the lift's row once the sheet is out of the way, then puts it back.
+    private func show(_ best: NewBest) {
+        withAnimation(Motion.landed(reduceMotion)) { record = best }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            if record == best { withAnimation(Motion.period(reduceMotion)) { record = nil } }
+        }
+    }
+
+    /// Changes when a 1RM is logged, corrected or deleted, and not when another lift is chosen.
+    private var logged: [[Double]] { records.map { [$0.date.timeIntervalSince1970, $0.kilograms] } }
 
     /// Each lift's best. Tapping one shows it alone on the chart and in the history.
     private var bestsPanel: some View {
@@ -126,6 +147,7 @@ private struct OneRepMaxTab: View {
     private func liftRow(_ lift: TrackedLift, index: Int) -> some View {
         let best = best(lift)
         let isSelected = selectedKey == lift.key
+        let beaten = record?.key == lift.key ? record : nil
         return Button {
             withAnimation(Motion.period(reduceMotion)) { selectedKey = isSelected ? nil : lift.key }
         } label: {
@@ -134,17 +156,22 @@ private struct OneRepMaxTab: View {
                 AdaptiveRow(spacing: 2, alignment: .center) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(lift.name).font(.body.weight(.semibold))
-                        Text(best.map(ratio) ?? "No tested max").font(.footnote).foregroundStyle(DashboardStyle.secondary).numeric()
+                        Text(beaten.map { "New best, up \($0.gain.kilogramText) kg" } ?? best.map(ratio) ?? "No tested max")
+                            .font(.footnote.weight(beaten == nil ? .regular : .semibold)).numeric()
+                            .foregroundStyle(beaten == nil ? DashboardStyle.secondary : DashboardStyle.highlightColour)
+                            .contentTransition(.opacity)
                     }
                     .multilineTextAlignment(.leading)
                     FillingSpace()
                     Text(best.map { "\($0.kilograms.formatted()) kg" } ?? "–").font(.title3.weight(.bold)).numeric()
+                        .rolls(best?.kilograms ?? 0)
+                        .animation(Motion.landed(reduceMotion), value: best?.kilograms)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .frame(minHeight: 56)
-            .background(isSelected ? DashboardStyle.lit(accent) : Color.clear,
+            .background(isSelected || beaten != nil ? DashboardStyle.lit(accent) : Color.clear,
                         in: RoundedRectangle(cornerRadius: DashboardStyle.radius(12)))
             .contentShape(Rectangle())
         }
@@ -162,7 +189,7 @@ private struct OneRepMaxTab: View {
             HeadingRow(title: "Progress") {
                 if lifts.count > 1 {
                     Menu {
-                        Picker("Lifts to show", selection: $selectedKey) {
+                        Picker("Lifts to show", selection: $selectedKey.animation(Motion.period(reduceMotion))) {
                             Text("All lifts").tag(nil as String?)
                             ForEach(lifts) { Text($0.name).tag(Optional($0.key)) }
                         }
@@ -282,8 +309,8 @@ private struct OneRepMaxTab: View {
             InspectionPoint(date: $0.record.date, value: $0.record.kilograms, label: "\($0.lift.name), tested 1RM")
         }, unit: "kg", height: 205))
         // Redraws in place. With Reduce Motion the old chart fades out as the new one fades in.
-        .id(reduceMotion ? selectedKey ?? "" : "chart")
-        .transition(.opacity)
+        .reshapes("\(selectedKey ?? "")|\(logged)", reduce: reduceMotion)
+        .animation(Motion.landed(reduceMotion), value: logged)
     }
 }
 
@@ -375,6 +402,8 @@ private struct OneRepMaxList: View {
 
 struct OneRepMaxEditor: View {
     let record: OneRepMax?
+    /// The lift, and how far its old best was beaten.
+    let onNewBest: (String, Double) -> Void
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var picking = false
@@ -386,8 +415,9 @@ struct OneRepMaxEditor: View {
     @FocusState private var typing: Bool
     @Query(sort: \OneRepMax.kilograms, order: .reverse) private var records: [OneRepMax]
 
-    init(record: OneRepMax? = nil, lift: TrackedLift? = nil) {
+    init(record: OneRepMax? = nil, lift: TrackedLift? = nil, onNewBest: @escaping (String, Double) -> Void = { _, _ in }) {
         self.record = record
+        self.onNewBest = onNewBest
         if let record {
             _exercise = State(initialValue: record.exerciseName)
             _exerciseID = State(initialValue: ExerciseCatalogue.byID[record.exerciseKey] != nil ? record.exerciseKey : nil)
@@ -460,9 +490,15 @@ struct OneRepMaxEditor: View {
         return records.first { $0.exerciseKey == key }
     }
 
+    /// How far a newly logged max beats the best before it. Nil for the first one, which has nothing to beat.
+    static func gain(_ kilograms: Double, over best: Double?) -> Double? {
+        best.flatMap { kilograms > $0 ? kilograms - $0 : nil }
+    }
+
     private func save() {
         guard let exercise, let kg = LoggedSet(weight: input).kilograms else { return }
         let key = ExerciseCatalogue.key(exercise, id: exerciseID)
+        let gain = record == nil ? Self.gain(kg, over: currentBest?.kilograms) : nil
         if let record {
             record.exerciseKey = key
             record.exerciseName = exercise
@@ -473,6 +509,12 @@ struct OneRepMaxEditor: View {
         }
         do {
             try context.save()
+            if let gain {
+                Haptic.finish()
+                onNewBest(key, gain)
+            } else {
+                Haptic.tap()
+            }
             dismiss()
         } catch {
             context.rollback()

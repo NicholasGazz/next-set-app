@@ -188,16 +188,18 @@ struct ProgressReviewView: View {
                     ReviewFigure(label: "Sessions",
                                  value: review.span == .week ? "\(review.totals.sessions) of \(review.weeklyGoal)"
                                                              : "\(review.totals.sessions)",
+                                 number: Double(review.totals.sessions),
                                  change: review.sessionChange(short: false), good: review.sessionsUp)
-                    ReviewFigure(label: "Working sets", value: "\(review.totals.sets)",
+                    ReviewFigure(label: "Working sets", value: "\(review.totals.sets)", number: Double(review.totals.sets),
                                  change: review.setChange(short: false), good: review.totals.sets > review.previous.sets)
                 }
                 AdaptiveRow {
-                    ReviewFigure(label: "Volume", value: ProgressReview.mass(review.totals.volume),
+                    ReviewFigure(label: "Volume", value: ProgressReview.mass(review.totals.volume), number: review.totals.volume,
                                  change: review.volumeChange(short: false),
                                  good: review.totals.volume > review.previous.volume)
                     ReviewFigure(label: "Average body weight",
                                  value: review.averageWeight.map { "\(Self.decimal($0)) kg" } ?? "No weigh-ins",
+                                 number: review.averageWeight ?? 0,
                                  change: weightChange(review), good: false)
                 }
             }
@@ -227,7 +229,7 @@ struct ProgressReviewView: View {
             SectionHeading(title: review.span == .week ? "Volume by day" : "Volume by month",
                            detail: VolumeBars.usesTonnes(review) ? "tonnes" : "kg")
         } content: {
-            VolumeBars(review: review, height: 100)
+            VolumeBars(review: review, height: 100).reshapes("\(review.interval)", reduce: reduceMotion)
         }
     }
 
@@ -248,7 +250,9 @@ struct ProgressReviewView: View {
                 .buttonStyle(PressStyle())
             }
             if review.lifts.count > Self.liftsShown {
-                Button(showsAllLifts ? "Show fewer" : "Show all \(review.lifts.count) lifts") { showsAllLifts.toggle() }
+                Button(showsAllLifts ? "Show fewer" : "Show all \(review.lifts.count) lifts") {
+                    withAnimation(Motion.period(reduceMotion)) { showsAllLifts.toggle() }
+                }
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
             }
             if review.inProgress {
@@ -282,7 +286,9 @@ struct ProgressReviewView: View {
                 .buttonStyle(PressStyle())
             }
             if review.stalls.count > Self.stallsShown {
-                Button(showsAllStalls ? "Show fewer" : "Show all \(review.stalls.count) lifts") { showsAllStalls.toggle() }
+                Button(showsAllStalls ? "Show fewer" : "Show all \(review.stalls.count) lifts") {
+                    withAnimation(Motion.period(reduceMotion)) { showsAllStalls.toggle() }
+                }
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44).padding(.horizontal, 4)
             }
             if !under.isEmpty {
@@ -423,12 +429,14 @@ private struct SectionHeading: View {
 private struct ReviewFigure: View {
     let label: String
     let value: String
+    /// The number in `value`, so its digits can roll from one week to another.
+    let number: Double
     let change: String?
     let good: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(value).font(.title2.weight(.bold)).numeric()
+            Text(value).font(.title2.weight(.bold)).numeric().rolls(number)
             Text(label).font(.footnote).foregroundStyle(DashboardStyle.secondary)
             if let change {
                 HStack(spacing: 4) {
@@ -475,7 +483,7 @@ private struct VolumeBars: View {
             ForEach(review.bars) { bar in
                 let bright = isBright(bar)
                 VStack(spacing: 5) {
-                    Text(value(bar.volume, tonnes: tonnes)).font(.caption.weight(.semibold)).numeric()
+                    Text(value(bar.volume, tonnes: tonnes)).font(.caption.weight(.semibold)).numeric().rolls(bar.volume)
                         .foregroundStyle(bright ? Color.primary : DashboardStyle.secondary)
                     UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 6)
                         .fill(bright ? DashboardStyle.highlightColour : DashboardStyle.border)
@@ -500,7 +508,7 @@ private struct VolumeBars: View {
                             .frame(width: max(4, space.size.width * CGFloat(bar.volume / top)), height: 14)
                             .frame(maxHeight: .infinity)
                     }
-                    Text(value(bar.volume, tonnes: tonnes)).fontWeight(.semibold).numeric().fixedSize()
+                    Text(value(bar.volume, tonnes: tonnes)).fontWeight(.semibold).numeric().rolls(bar.volume).fixedSize()
                         .gridColumnAlignment(.trailing)
                 }
             }
@@ -628,6 +636,21 @@ struct CautionPanel: ViewModifier {
     }
 }
 
+/// How much of something is done, as a bar that grows and shrinks when it changes.
+struct ShareBar: View {
+    let share: Double
+    let colour: Color
+    var height: CGFloat = 9
+
+    var body: some View {
+        GeometryReader { space in
+            Capsule().fill(DashboardStyle.field)
+            Capsule().fill(colour).frame(width: space.size.width * CGFloat(min(1, max(0, share))))
+        }
+        .frame(height: height)
+    }
+}
+
 private struct MuscleBar: View {
     let muscle: ProgressReview.Muscle
     @Environment(\.appAccent) private var accent
@@ -637,15 +660,11 @@ private struct MuscleBar: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(muscle.name)
                 Spacer(minLength: 0)
-                Text("\(muscle.done) of \(muscle.target)").fontWeight(.semibold).numeric()
+                Text("\(muscle.done) of \(muscle.target)").fontWeight(.semibold).numeric().rolls(Double(muscle.done))
             }
             .font(.subheadline)
-            GeometryReader { space in
-                Capsule().fill(DashboardStyle.field)
-                Capsule().fill(muscle.short == 0 ? DashboardStyle.highlightColour : accent.accent)
-                    .frame(width: space.size.width * min(1, CGFloat(muscle.done) / CGFloat(max(1, muscle.target))))
-            }
-            .frame(height: 9)
+            ShareBar(share: Double(muscle.done) / Double(max(1, muscle.target)),
+                     colour: muscle.short == 0 ? DashboardStyle.highlightColour : accent.accent)
         }
         .frame(minHeight: 28)
         .accessibilityElement(children: .combine)

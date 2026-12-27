@@ -31,6 +31,8 @@ struct DayCard: Identifiable, Equatable {
 
     var planned: Int { movement.targetSets ?? 0 }
     var savedRows: [DayRow] { rows.filter(\.saved) }
+    /// Every set is saved. An exercise that was swapped away from only holds saved sets, so it doesn't count.
+    var isFinished: Bool { !ended && !rows.isEmpty && rows.allSatisfy(\.saved) }
 
     func isExtra(_ row: DayRow) -> Bool { !ended && planned > 0 && row.slot >= planned }
 
@@ -241,6 +243,11 @@ struct DaySheet {
     // MARK: Rows
 
     var rows: [DayRow] { cards.flatMap(\.rows) }
+    /// Every set of the day is saved.
+    var isFinished: Bool {
+        let rows = rows
+        return !rows.isEmpty && rows.allSatisfy(\.saved)
+    }
     /// Entered in full, but not saved.
     var waiting: [DayRow] { rows.filter { !$0.saved && $0.set.canComplete } }
     var hasTypedReps: Bool { rows.contains { !$0.saved && !$0.set.reps.isEmpty } }

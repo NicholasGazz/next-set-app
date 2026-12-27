@@ -32,6 +32,17 @@ final class TrainingFlowTests: XCTestCase {
         super.tearDown()
     }
 
+    /// The app icon that opens onto Home is off in the other tests. It has to get out of the way by itself.
+    func testTheOpeningLeadsToHome() {
+        app.terminate()
+        app.launchEnvironment["TRAINING_LOG_UI_TEST_OPENING"] = "1"
+        app.launch()
+        let settings = app.buttons["home.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+        XCTAssertTrue(button(startingWith: "Look and feel").waitForExistence(timeout: 6))
+    }
+
     // MARK: Helpers
 
     private func relaunch() {

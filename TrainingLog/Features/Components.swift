@@ -13,8 +13,56 @@ enum Motion {
     static func period(_ reduce: Bool) -> Animation { reduce ? fade : .spring(response: 0.35, dampingFraction: 1) }
     /// The weekly goal ring filling.
     static func ring(_ reduce: Bool) -> Animation? { reduce ? nil : .spring(response: 0.6, dampingFraction: 1) }
+    /// The tick on a saved set drawing itself.
+    static func tick(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: 0.28) }
+    /// A graph's marker following a finger from point to point. The number beside it changes at once.
+    static func read(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: 0.14) }
+    /// Something saved on a sheet reaching the page behind it. It waits for the sheet to get out of the way.
+    static func landed(_ reduce: Bool) -> Animation { period(reduce).delay(0.3) }
 
     static let fade = Animation.easeOut(duration: 0.2)
+}
+
+extension AnyTransition {
+    /// New content comes in from the side it's towards, as the old fades where it is.
+    static func arriving(forward: Bool, reduce: Bool) -> AnyTransition {
+        reduce ? .opacity : .asymmetric(insertion: .offset(x: forward ? 46 : -46).combined(with: .opacity), removal: .opacity)
+    }
+}
+
+extension View {
+    /// Digits roll when the number changes inside an animation. With Reduce Motion they fade.
+    func rolls(_ value: Double) -> some View { modifier(Rolling(value: value)) }
+
+    /// For a graph whose marks move to their new places when it changes. With Reduce Motion the old graph
+    /// fades out as the new one fades in, so `key` has to name everything that changes its shape.
+    func reshapes(_ key: String, reduce: Bool) -> some View { id(reduce ? key : "").transition(.opacity) }
+}
+
+private struct Rolling: ViewModifier {
+    let value: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.contentTransition(reduceMotion ? .opacity : .numericText(value: value))
+    }
+}
+
+/// A short side-to-side shake each time `count` goes up by one inside an animation.
+struct Nudge: ViewModifier, Animatable {
+    var animatableData: Double
+
+    init(count: Int) { animatableData = Double(count) }
+
+    /// Nothing at a whole number, and smaller towards the end of each shake.
+    static func offset(at count: Double) -> Double {
+        let part = count - count.rounded(.down)
+        return sin(part * 3 * 2 * .pi) * 6 * (1 - part)
+    }
+
+    func body(content: Content) -> some View {
+        content.offset(x: CGFloat(Self.offset(at: animatableData)))
+    }
 }
 
 /// A press on something that isn't button-shaped, such as a day tile.
@@ -83,11 +131,20 @@ struct ActionBar: View {
     }
 }
 
-/// A tap felt through the phone at the moment of a touch, for views that leave the screen with it.
+/// What the phone's taps mean. Each is played once, at the moment of the thing it's about, and all of them
+/// follow Haptics in Settings. Graphs and periods that change by selection use the same light tick.
 @MainActor enum Haptic {
-    static func undo() {
-        if Appearance.shared.custom.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    }
+    private static var on: Bool { Appearance.shared.custom.haptics }
+
+    /// Something was chosen or moved a step: a weight step, Skip, a day or a month.
+    static func tick() { if on { UISelectionFeedbackGenerator().selectionChanged() } }
+    /// Something was saved, corrected or deleted.
+    static func tap() { if on { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } }
+    /// Only for the day's last set, the weekly goal and a new best 1RM.
+    static func finish() { if on { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
+    /// A set was ticked with something missing.
+    static func warning() { if on { UINotificationFeedbackGenerator().notificationOccurred(.warning) } }
+    static func undo() { if on { UIImpactFeedbackGenerator(style: .light).impactOccurred() } }
 }
 
 /// A bar that floats over what scrolls beneath it: glass from iOS 26, a blurred bar before that.
@@ -138,6 +195,8 @@ struct EmptyScreen<Actions: View>: View {
 struct Figure: View {
     let label: String
     let value: String
+    /// The number in `value`, so its digits can roll when it changes.
+    var number = 0.0
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -147,12 +206,12 @@ struct Figure: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(label).foregroundStyle(DashboardStyle.secondary)
                     Spacer(minLength: 8)
-                    Text(value).fontWeight(.bold).numeric()
+                    Text(value).fontWeight(.bold).numeric().rolls(number)
                 }
                 .font(.body)
             } else {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(value).font(.title3.weight(.bold)).numeric()
+                    Text(value).font(.title3.weight(.bold)).numeric().rolls(number)
                     Text(label).font(.footnote).foregroundStyle(DashboardStyle.secondary)
                 }
             }

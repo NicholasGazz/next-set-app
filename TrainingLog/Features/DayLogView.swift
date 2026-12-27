@@ -78,7 +78,11 @@ struct DayLogView: View {
     @State private var chosen: Chosen?
     @State private var choosing = false
     @State private var problem: Problem?
-    @State private var savedCount = 0
+    /// How often each field has been shaken for being empty when its set was ticked.
+    @State private var nudges: [FieldID: Int] = [:]
+    /// The exercise to bring into view, once the one before it is finished.
+    @State private var upcoming: UUID?
+    @Namespace private var light
     /// The set to do now, if it isn't simply the next one.
     @State private var active: UUID?
     /// Exercises whose finished sets are listed one by one at the accessibility text sizes.
@@ -111,7 +115,6 @@ struct DayLogView: View {
             .onChange(of: focusedNote) { saveNotes() }
             .onDisappear { leave() }
             .task { if !loaded { load() } }
-            .sensoryFeedback(trigger: savedCount) { _, _ in Appearance.shared.custom.haptics ? SensoryFeedback.success : nil }
             .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("OK") {}
             } message: { Text(problem?.detail ?? "") }
@@ -127,7 +130,11 @@ struct DayLogView: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 0) {
                         Text(plan.title).font(.headline)
-                        if !sheet.cards.isEmpty { Text(status).font(.caption).foregroundStyle(DashboardStyle.secondary).numeric() }
+                        if sheet.isFinished {
+                            AllSaved(count: sheet.rows.count).font(.caption)
+                        } else if !sheet.cards.isEmpty {
+                            Text(status).font(.caption).foregroundStyle(DashboardStyle.secondary).numeric()
+                        }
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
@@ -170,6 +177,16 @@ struct DayLogView: View {
     }
 
     private var content: some View {
+        ScrollViewReader { place in
+            page.onChange(of: upcoming) {
+                guard let upcoming else { return }
+                withAnimation(Motion.period(reduceMotion)) { place.scrollTo(upcoming) }
+                self.upcoming = nil
+            }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: DashboardStyle.space(12)) {
                 if let otherDay {
@@ -322,11 +339,7 @@ struct DayLogView: View {
     private func saveQuick(_ id: UUID, reps count: Int) {
         reps(id).wrappedValue = String(count)
         guard let set = sheet.row(id)?.set else { return }
-        guard set.canComplete else {
-            hint = id
-            focused = FieldID(set: id, load: true)
-            return
-        }
+        guard set.canComplete else { return pointOut(id, load: true) }
         save([id], onward: true)
     }
 
@@ -338,7 +351,15 @@ struct DayLogView: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(card.movement.name).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-                    Text(prescription(card)).font(.footnote).foregroundStyle(DashboardStyle.secondary)
+                    ZStack(alignment: .topLeading) {
+                        if card.isFinished {
+                            AllSaved(count: card.rows.count)
+                                .transition(reduceMotion ? .opacity : .scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+                        } else {
+                            Text(prescription(card)).foregroundStyle(DashboardStyle.secondary).transition(.opacity)
+                        }
+                    }
+                    .font(.footnote)
                     if let origin = card.origin {
                         Text(origin).font(.footnote.weight(.medium)).foregroundStyle(accent.accent)
                     }
@@ -575,18 +596,18 @@ struct DayLogView: View {
                 setMenu(card, row, index: index, lit: lit, stacked: stacked)
                 if row.saved && !correcting {
                     savedSummary(row, index: index)
-                    tick(row, index: index, lit: lit)
                 } else {
                     fields(card, row, index: index, lit: lit, correcting: correcting)
-                    if !correcting {
-                        if stacked {
-                            // While reps are typed, the filled button is the target above the keyboard.
-                            Button("Save set") { tapTick(row) }
-                                .buttonStyle(DashboardAction(primary: openField?.load != false))
-                                .accessibilityIdentifier("day.tick.\(index)")
-                        } else {
-                            tick(row, index: index, lit: lit)
-                        }
+                }
+                if !correcting {
+                    if stacked && !row.saved {
+                        // While reps are typed, the filled button is the target above the keyboard.
+                        Button("Save set") { tapTick(row) }
+                            .buttonStyle(DashboardAction(primary: openField?.load != false))
+                            .accessibilityIdentifier("day.tick.\(index)")
+                    } else {
+                        // The same view before and after saving, so the tick can draw itself.
+                        tick(row, index: index, lit: lit)
                     }
                 }
             }
@@ -602,7 +623,11 @@ struct DayLogView: View {
         .padding(.vertical, lit ? 8 : 0)
         .padding(.horizontal, 10)
         .background {
-            RoundedRectangle(cornerRadius: DashboardStyle.radius(14)).fill(lit ? DashboardStyle.lit(accent) : Color.clear)
+            // Slides to the next set on the same card, and fades from one card to another.
+            if lit {
+                RoundedRectangle(cornerRadius: DashboardStyle.radius(14)).fill(DashboardStyle.lit(accent))
+                    .matchedGeometryEffect(id: reduceMotion ? row.id : card.id, in: light)
+            }
         }
         .padding(.horizontal, -10)
     }
@@ -631,6 +656,7 @@ struct DayLogView: View {
             // The heading says it's kilograms, and what kind, so a lit field has room for "102.5".
             field(weight(row.id), unit: lit && !stacked ? "" : "kg", label: card.movement.mode.loadLabel, identifier: "day.load.\(index)", placeholder: last?.weight ?? "–",
                   keyboard: .decimalPad, id: FieldID(set: row.id, load: true), lit: lit, stacked: stacked) { EmptyView() }
+                .modifier(Nudge(count: nudges[FieldID(set: row.id, load: true)] ?? 0))
             if !stacked { Text("×").foregroundStyle(DashboardStyle.secondary).padding(.horizontal, 6).accessibilityHidden(true) }
         }
         field(reps(row.id), unit: stacked ? (timed ? "seconds" : "reps") : timed ? "s" : lit && shown == nil ? "reps" : "", label: timed ? "Seconds" : "Reps", identifier: "day.reps.\(index)",
@@ -641,6 +667,7 @@ struct DayLogView: View {
                     .accessibilityIdentifier("day.target.\(index)")
             }
         }
+        .modifier(Nudge(count: nudges[FieldID(set: row.id, load: false)] ?? 0))
     }
 
     private func field<Trailing: View>(_ text: Binding<String>, unit: String, label: String, identifier: String, placeholder: String,
@@ -652,19 +679,10 @@ struct DayLogView: View {
     }
 
     private func tick(_ row: DayRow, index: Int, lit: Bool) -> some View {
-        let ready = row.set.canComplete
-        let highlight = DashboardStyle.highlightColour
-        return Button {
+        Button {
             tapTick(row)
         } label: {
-            Image(systemName: "checkmark")
-                .font(.system(size: 15, weight: .bold))
-                .frame(width: 32, height: 32)
-                .foregroundStyle(row.saved ? DashboardStyle.highlightInk : ready ? accent.accent : Color.clear)
-                .background(row.saved ? highlight : ready ? accent.accent.opacity(0.16) : Color.clear, in: Circle())
-                .overlay {
-                    Circle().strokeBorder(row.saved ? highlight : ready || lit ? accent.accent : DashboardStyle.secondary.opacity(0.7), lineWidth: 2)
-                }
+            SetTick(saved: row.saved, ready: row.set.canComplete, lit: lit)
                 .frame(width: 44, height: 44, alignment: .trailing)
                 .contentShape(Rectangle())
         }
@@ -823,8 +841,10 @@ struct DayLogView: View {
 
     /// The − and + buttons above the keyboard for the weight being typed.
     private func adjust(_ id: UUID, by step: Double) {
-        let next = max(0, (((entered(id)?.kilograms ?? 0) + step) * 1000).rounded() / 1000)
+        let now = entered(id)?.kilograms ?? 0
+        let next = max(0, ((now + step) * 1000).rounded() / 1000)
         weight(id).wrappedValue = next > 0 ? next.kilogramText : ""
+        if next != now { Haptic.tick() }
     }
 
     // MARK: Saving, correcting and deleting
@@ -833,13 +853,24 @@ struct DayLogView: View {
         if row.saved { return startCorrection(row) }
         // Read again, as the last key pressed may be newer than the row on screen.
         guard let set = entered(row.id) else { return }
-        guard set.canComplete else {
-            hint = row.id
-            active = row.id
-            focused = FieldID(set: row.id, load: needsWeight(set))
-            return
-        }
+        guard set.canComplete else { return pointOut(row.id, load: needsWeight(set)) }
+        let card = sheet.card(holding: row.id)?.id
         save([row.id])
+        // The next exercise can be below the bottom of the screen.
+        if let card, sheet.cards.first(where: { $0.id == card })?.isFinished == true,
+           let next = active.flatMap({ sheet.card(holding: $0) }), next.id != card { upcoming = next.id }
+    }
+
+    /// Says what is missing from a set that was ticked: the field shakes, and opens for typing.
+    private func pointOut(_ id: UUID, load: Bool) {
+        let field = FieldID(set: id, load: load)
+        Haptic.warning()
+        withAnimation(Motion.save(reduceMotion)) {
+            hint = id
+            active = id
+        }
+        if !reduceMotion { withAnimation(.linear(duration: 0.35)) { nudges[field, default: 0] += 1 } }
+        focused = field
     }
 
     /// `onward` moves to the next set's reps, for the button above the keyboard.
@@ -864,7 +895,7 @@ struct DayLogView: View {
         }
         sheet.startedAt = nil
         finishChange()
-        savedCount += 1
+        if sheet.isFinished { Haptic.finish() } else { Haptic.tap() }
         hint = nil
         focused = onward ? next.map { FieldID(set: $0.id, load: needsWeight($0.set)) } : nil
         dropStaleFocus()
@@ -877,13 +908,15 @@ struct DayLogView: View {
 
     private func startCorrection(_ row: DayRow) {
         focused = nil
-        hint = nil
-        correction = Correction(row: row.id, weight: row.set.weight, reps: row.set.reps)
+        withAnimation(Motion.save(reduceMotion)) {
+            hint = nil
+            correction = Correction(row: row.id, weight: row.set.weight, reps: row.set.reps)
+        }
     }
 
     private func endCorrection() {
         focused = nil
-        correction = nil
+        if correction != nil { withAnimation(Motion.save(reduceMotion)) { correction = nil } }
         dropStaleFocus()
     }
 
@@ -893,6 +926,7 @@ struct DayLogView: View {
             guard change("Changed \(old.detail) to \(new.detail)", { try repository.correctSet(new, in: sheet.sessionID) }) else { return }
             sheet.edit(id) { $0 = new }
             finishChange(keepingUndo: true)
+            Haptic.tap()
         }
         endCorrection()
     }
@@ -920,8 +954,9 @@ struct DayLogView: View {
 
     private func delete(_ row: DayRow) {
         guard change("Deleted \(row.set.detail)", { try repository.deleteSet(row.id, in: sheet.sessionID) }) else { return }
+        Haptic.tap()
         endCorrection()
-        sheet.removeRow(row.id)
+        withAnimation(Motion.save(reduceMotion)) { sheet.removeRow(row.id) }
         // Deleting the only set removes the workout as well.
         if (try? SessionEntry.find(sheet.sessionID, in: context)) == nil { sheet.workoutDate = nil }
         finishChange(keepingUndo: true)
@@ -956,9 +991,11 @@ struct DayLogView: View {
             return
         }
         endCorrection()
-        sheet = last.sheet
-        finishChange()
-        load()
+        withAnimation(Motion.save(reduceMotion)) {
+            sheet = last.sheet
+            finishChange()
+            load()
+        }
     }
 
     private func leave() {

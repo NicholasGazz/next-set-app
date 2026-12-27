@@ -5,6 +5,7 @@ struct BodyMassIndexTile: View {
     @AppStorage(BodyMassIndex.heightPreference) private var height = 0.0
     @Environment(\.appAccent) private var accent
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing = false
 
     private var bmi: BodyMassIndex? {
@@ -16,7 +17,8 @@ struct BodyMassIndexTile: View {
             AdaptiveRow(spacing: 8, alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let bmi {
-                        Text("BMI \(bmi.text)").font(.headline).numeric()
+                        Text("BMI \(bmi.text)").font(.headline).numeric().rolls(bmi.value)
+                            .animation(Motion.landed(reduceMotion), value: bmi.value)
                         Text("\(Text(bmi.category.rawValue).foregroundStyle(bmi.category.colour).fontWeight(.semibold)). BMI can’t tell muscle from fat.")
                             .font(.footnote).foregroundStyle(DashboardStyle.secondary)
                     } else {
@@ -67,6 +69,7 @@ struct BodyMassIndexTile: View {
 /// The four zones along a bar, with a marker where the BMI is. The words around it say the same.
 private struct BMIScale: View {
     let value: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let range = 12.0...42.0
 
     private func share(_ value: Double) -> CGFloat {
@@ -99,6 +102,7 @@ private struct BMIScale: View {
                     .overlay { Circle().strokeBorder(DashboardStyle.surface, lineWidth: 3) }
                     .frame(width: 20, height: 20)
                     .position(x: inset + width * share(value), y: 10)
+                    .animation(reduceMotion ? nil : Motion.landed(false), value: value)
             }
         }
         .frame(height: 42)

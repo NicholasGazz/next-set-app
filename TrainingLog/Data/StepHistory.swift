@@ -34,6 +34,9 @@ struct StepHistory {
         let steps: Double?
         let kilograms: Double?
         let isToday: Bool
+        /// Place from the right-hand end, from 0. A day keeps it when a longer or shorter stretch is shown, so the
+        /// graph can move the same bar to its new place and bring earlier ones in beside it.
+        let fromEnd: Int
     }
 
     let range: StepRange
@@ -70,7 +73,8 @@ struct StepHistory {
             let weighed = (end...oldest).flatMap { byDay[day($0)] ?? [] }.map(\.kg)
             return Bar(id: index, start: day(oldest), end: day(end),
                        steps: size == 1 ? steps[day(end)] : mean(whole(end, oldest)),
-                       kilograms: mean(weighed), isToday: size == 1 && end == 0)
+                       kilograms: mean(weighed), isToday: size == 1 && end == 0,
+                       fromEnd: range.days / size - 1 - index)
         }
         average = mean(whole(newest, newest + range.days - 1))
         let before = whole(newest + range.days, newest + 2 * range.days - 1)

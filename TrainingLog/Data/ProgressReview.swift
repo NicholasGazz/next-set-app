@@ -18,9 +18,11 @@ struct ProgressReview {
     }
 
     struct Bar: Identifiable {
+        /// What stays the same bar on the graph from one period to the next. A weekday keeps its place each week,
+        /// so its bar grows or shrinks. A month is the same month wherever it is, so its bar slides along.
+        let id: Int
         let start: Date
         let volume: Double
-        var id: Date { start }
     }
 
     struct Lift: Identifiable {
@@ -132,7 +134,10 @@ struct ProgressReview {
         for row in rows where row.metric != .assisted {
             if let start = calendar.dateInterval(of: unit, for: row.startedAt)?.start { volumes[start, default: 0] += row.volume }
         }
-        review.bars = barStarts.map { Bar(start: $0, volume: volumes[$0] ?? 0) }
+        review.bars = barStarts.enumerated().map { place, start in
+            let month = calendar.component(.year, from: start) * 12 + calendar.component(.month, from: start)
+            return Bar(id: span == .week ? place : month, start: start, volume: volumes[start] ?? 0)
+        }
 
         // Lifts with an estimated 1RM. The lifts on the 1RM tab come first, then pinned ones.
         let loaded = rows.filter { $0.metric == .load }

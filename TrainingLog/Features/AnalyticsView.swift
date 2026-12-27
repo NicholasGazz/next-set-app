@@ -153,8 +153,10 @@ private struct StatsTab: View {
                             .labelStyle(.titleOnly)
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 14).frame(minHeight: 36)
-                            .foregroundStyle(key == current ? DashboardStyle.canvas : Color.primary)
-                            .background(key == current ? Color.primary : DashboardStyle.surface, in: Capsule())
+                            .foregroundStyle(Color.primary)
+                            .background(key == current ? DashboardStyle.lit(accent) : Color.clear, in: Capsule())
+                            .background(DashboardStyle.surface, in: Capsule())
+                            .overlay { if key == current { Capsule().strokeBorder(accent.accent, lineWidth: 1.5) } }
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
@@ -262,7 +264,10 @@ private struct StatsTab: View {
     private func chart(key: String, name: String, mode: ExerciseMetric) -> some View {
         let selection = shownMetric(mode)
         let since = cutoff()
-        let rows = summaries.filter { $0.exerciseKey == key && $0.metric == mode && $0.startedAt >= since }
+        // The exercise just left stays up for the moment it takes to read the new one, so the line can move to it.
+        // If the new one can't be read, the old one's numbers mustn't stay under its name.
+        let shownKey = unreadable ? key : readKey ?? key
+        let rows = summaries.filter { $0.exerciseKey == shownKey && $0.metric == mode && $0.startedAt >= since }
         let loadRows = loadHistory.filter { $0.date >= since }
         let loads = selection == "Reps at load" ? Set(loadRows.flatMap(\.sets).compactMap(\.kilograms)).sorted() : []
         let load = chosenLoad.flatMap { loads.contains($0) ? $0 : nil } ?? loads.last
@@ -278,13 +283,13 @@ private struct StatsTab: View {
                     if !textSize.isAccessibilitySize, let first = plotted.first, let last = plotted.last, plotted.count > 1, first.value > 0 {
                         let fraction = (last.value - first.value) / first.value
                         Text(fraction.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always())).withMinusSigns)
-                            .font(.subheadline.weight(.semibold)).numeric()
+                            .font(.subheadline.weight(.semibold)).numeric().rolls(fraction)
                             .foregroundStyle(improved(fraction, metric: selection) ? DashboardStyle.highlightColour : DashboardStyle.secondary)
                             .accessibilityLabel(changeInWords(fraction))
                     }
                 }
                 if let last = plotted.last {
-                    Text("\(format(last.value)) \(unit)").font(.largeTitle.weight(.bold)).numeric()
+                    Text("\(format(last.value)) \(unit)").font(.largeTitle.weight(.bold)).numeric().rolls(last.value)
                         .accessibilityLabel("Latest \(selection): \(format(last.value)) \(unit)")
                     if textSize.isAccessibilitySize, let first = plotted.first, plotted.count > 1, first.value > 0 {
                         let fraction = (last.value - first.value) / first.value
@@ -309,17 +314,16 @@ private struct StatsTab: View {
             } else {
                 TrendPlot(points: plotted, color: accent.accent, unit: unit, label: "\(name), \(selection)", height: 200)
                     // Redraws in place. With Reduce Motion the old chart fades out as the new one fades in.
-                    .id(reduceMotion ? "\(key)|\(mode.rawValue)|\(selection)|\(months)|\(load ?? 0)" : "")
-                    .transition(.opacity)
+                    .reshapes("\(shownKey)|\(mode.rawValue)|\(selection)|\(months)|\(load ?? 0)", reduce: reduceMotion)
             }
             periodPicker
             if let best {
                 Divider()
                 AdaptiveRow(spacing: 10) {
-                    Figure(label: "Best", value: "\(format(best)) \(shortUnit(unit))")
-                    Figure(label: "Sessions", value: sessions.formatted())
+                    Figure(label: "Best", value: "\(format(best)) \(shortUnit(unit))", number: best)
+                    Figure(label: "Sessions", value: sessions.formatted(), number: Double(sessions))
                     if let first = plotted.first, let last = plotted.last, plotted.count > 1 {
-                        Figure(label: "Change", value: "\(signed(last.value - first.value)) \(shortUnit(unit))")
+                        Figure(label: "Change", value: "\(signed(last.value - first.value)) \(shortUnit(unit))", number: last.value - first.value)
                     }
                 }
             }
@@ -577,8 +581,11 @@ struct MuscleSummary: View {
     @AppStorage(TrainingWeek.targetPreference) private var storedTargets = Data()
     @State private var date = Date.now
     @State private var totals: [String: MuscleSets] = [:]
+    /// The first week has been read. After that, bars move from one week to another.
+    @State private var loaded = false
     @State private var unreadable = false
     @State private var attempt = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(date: Date = .now) {
         _date = State(initialValue: date)
@@ -618,7 +625,9 @@ struct MuscleSummary: View {
         .task(id: [date.timeIntervalSince1970, Double(DataRevision.shared.value), Double(attempt)]) {
             guard let interval = TrainingWeek.calendar.dateInterval(of: .weekOfYear, for: date) else { return }
             do {
-                totals = MuscleSets.totals(summaries: try SummaryTable.rows(in: interval, context: context), interval: interval)
+                let read = MuscleSets.totals(summaries: try SummaryTable.rows(in: interval, context: context), interval: interval)
+                withAnimation(loaded ? Motion.period(reduceMotion) : nil) { totals = read }
+                loaded = true
                 unreadable = false
             } catch { unreadable = true }
         }
@@ -629,17 +638,17 @@ struct MuscleSummary: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(ExerciseCatalogue.label(muscle)).font(.headline)
             Text("\(total.direct) direct, \(total.indirect) indirect, \(sessions) \(sessions == 1 ? "session" : "sessions")")
-                .font(.subheadline).foregroundStyle(DashboardStyle.secondary).numeric()
+                .font(.subheadline).foregroundStyle(DashboardStyle.secondary).numeric().rolls(Double(total.direct))
             if let target = targets[muscle], target > 0 {
                 let met = total.direct >= target
                 HStack(spacing: 4) {
                     if met { Image(systemName: "checkmark").accessibilityHidden(true) }
-                    Text("\(total.direct) of \(target) direct sets").numeric()
+                    Text("\(total.direct) of \(target) direct sets").numeric().rolls(Double(total.direct))
                 }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(met ? DashboardStyle.highlightColour : DashboardStyle.secondary)
-                ProgressView(value: Double(min(total.direct, target)), total: Double(target))
-                    .tint(met ? DashboardStyle.highlightColour : DashboardStyle.secondary)
+                ShareBar(share: Double(total.direct) / Double(target), colour: met ? DashboardStyle.highlightColour : DashboardStyle.secondary,
+                         height: 5)
                     .accessibilityHidden(true)
             }
         }

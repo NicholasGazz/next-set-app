@@ -175,6 +175,21 @@ struct UpNextLine: Identifiable, Equatable {
     }
 }
 
+/// What the week's cards on Home show.
+struct TrainedWeek: Equatable {
+    var sessions = 0
+    var goal = 1
+    var days: Set<Date> = []
+
+    /// How much of the goal is done, from 0 to 1.
+    var share: Double { min(1, Double(sessions) / Double(max(1, goal))) }
+
+    /// A workout has just met the goal. Lowering the goal in Settings doesn't count.
+    func meetsGoal(after old: TrainedWeek) -> Bool {
+        goal == old.goal && sessions >= goal && old.sessions < old.goal
+    }
+}
+
 struct HomeView: View {
     var body: some View { Rereadable { HomeTab() } }
 }
@@ -192,7 +207,16 @@ private struct HomeTab: View {
     @AppStorage(UpNext.skipKey) private var skipRaw = ""
     @AppStorage(WeekSchedule.skipKey) private var weekSkip = 0.0
     @State private var summary = HomeSummary()
-    @State private var lines: [UpNextLine] = []
+    /// The first exercises of the suggested day and the one Skip would bring, so Skip can move them all together.
+    @State private var lines: [UUID: [UpNextLine]] = [:]
+    /// Which way Up next last moved: on with Skip, or back with Undo.
+    @State private var movedOn = true
+    /// The week as it's drawn. It waits for Home to be on screen, so a finished workout can be seen to count.
+    @State private var week = TrainedWeek()
+    @State private var weekShown = false
+    /// How much of the goal ring is filled.
+    @State private var ring = 0.0
+    @State private var onScreen = false
     /// The numbers have been read, so "Not done yet" is known to be true.
     @State private var loaded = false
     @State private var unreadable = false
@@ -229,6 +253,11 @@ private struct HomeTab: View {
         let plans: [UUID]
         let weekStart: Bool
         let day: Date
+    }
+
+    private struct WeekKey: Equatable {
+        let week: TrainedWeek
+        let ready: Bool
     }
 
     private struct LinesKey: Equatable {
@@ -309,11 +338,20 @@ private struct HomeTab: View {
                     summary = try HomeSummary.load(planIDs: Set(plans.map(\.id)), in: context)
                     loaded = true
                     unreadable = false
+                    if !weekShown {
+                        week = trainedWeek
+                        weekShown = true
+                    }
                 } catch { unreadable = true }
             }
             .task(id: LinesKey(plan: nextID, changedAt: next?.plan.movements, revision: DataRevision.shared.value, day: today)) {
-                lines = next.flatMap { try? UpNextLine.load($0.plan, in: context) } ?? []
+                guard let next else { return }
+                lines[next.plan.id] = (try? UpNextLine.load(next.plan, in: context)) ?? []
+                if let after = following(next, ordered) { lines[after.id] = (try? UpNextLine.load(after, in: context)) ?? [] }
             }
+            .task(id: WeekKey(week: trainedWeek, ready: loaded && onScreen)) { await showWeek() }
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
             // The bar stays until something else changes: a set is saved, or the days are edited.
             .onChange(of: DataRevision.shared.value) { withAnimation(Motion.bar(reduceMotion)) { skipped = nil } }
             .onChange(of: ordered.map(\.id)) { withAnimation(Motion.bar(reduceMotion)) { skipped = nil } }
@@ -322,6 +360,22 @@ private struct HomeTab: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             checkDay()
         }
+    }
+
+    private var trainedWeek: TrainedWeek {
+        TrainedWeek(sessions: summary.weekSessions, goal: max(1, custom.weeklyGoal), days: summary.trainedDays)
+    }
+
+    /// Fills the ring and ticks today off. When Home first opens, only the ring moves.
+    private func showWeek() async {
+        guard loaded, onScreen else { return }
+        let now = trainedWeek
+        // Coming back from another page, that page is still sliding away.
+        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+        withAnimation(Motion.ring(reduceMotion)) { ring = now.share }
+        guard now != week else { return }
+        if now.meetsGoal(after: week) { Haptic.finish() }
+        withAnimation(Motion.period(reduceMotion)) { week = now }
     }
 
     private func checkDay() {
@@ -376,6 +430,16 @@ private struct HomeTab: View {
                           place: ordered.count > 1 ? "Day \(index + 1) of \(ordered.count)" : "", canSkip: ordered.count > 1)
     }
 
+    /// The day Skip would bring next.
+    private func following(_ next: Suggestion, _ ordered: [TrainingPlan]) -> TrainingPlan? {
+        guard next.canSkip else { return nil }
+        if let slot = next.slot {
+            let after = WeekSchedule.next(next.upcoming, skipped: WeekSchedule.skipping(slot, of: next.upcoming))
+            return ordered.first { $0.id == after?.planID }
+        }
+        return ordered.isEmpty ? nil : ordered[(next.index + 1) % ordered.count]
+    }
+
     private func name(_ date: Date, calendar: Calendar) -> String {
         let day = WeekScheduleView.names[calendar.component(.weekday, from: date) - 1]
         switch calendar.dateComponents([.day], from: today, to: date).day ?? 0 {
@@ -390,6 +454,10 @@ private struct HomeTab: View {
         let plan = next.plan
         let stored = try? plan.items()
         let sets = (stored ?? []).reduce(0) { $0 + $1.sets }
+        let exercises = lines[plan.id] ?? []
+        // The slot as well, as the weekly schedule can have the same day twice in a row.
+        let place = "\(plan.id)|\(next.slot?.date.timeIntervalSince1970 ?? 0)"
+        let arriving = AnyTransition.arriving(forward: movedOn, reduce: reduceMotion)
         return Panel {
             AdaptiveRow(spacing: 2, alignment: .firstTextBaseline) {
                 Text("Up next").font(.footnote.weight(.semibold)).foregroundStyle(accent.accent)
@@ -400,13 +468,19 @@ private struct HomeTab: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(plan.title).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Text(stored == nil ? "Couldn’t read this day’s exercises" : nextMeta(sets: sets, last: summary.lastByPlan[plan.id])).font(.subheadline).foregroundStyle(DashboardStyle.secondary)
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plan.title).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    Text(stored == nil ? "Couldn’t read this day’s exercises" : nextMeta(sets: sets, last: summary.lastByPlan[plan.id])).font(.subheadline).foregroundStyle(DashboardStyle.secondary)
+                }
+                .id(place)
+                .transition(arriving)
             }
             .padding(.top, -6)
             if next.names.count > 1 { DayStrip(names: next.names, current: next.index) }
-            if !lines.isEmpty && !textSize.isAccessibilitySize { exerciseLines }
+            if !exercises.isEmpty && !textSize.isAccessibilitySize {
+                ZStack(alignment: .topLeading) { exerciseLines(exercises).id(place).transition(arriving) }
+            }
             AdaptiveRow(spacing: 8) {
                 Button("Start \(plan.title)") { openedDay = plan }
                     .buttonStyle(DashboardAction())
@@ -421,7 +495,7 @@ private struct HomeTab: View {
         }
     }
 
-    private var exerciseLines: some View {
+    private func exerciseLines(_ lines: [UpNextLine]) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(lines.prefix(3)) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -446,7 +520,9 @@ private struct HomeTab: View {
     }
 
     private func skip(_ next: Suggestion) {
+        Haptic.tick()
         withAnimation(Motion.bar(reduceMotion)) {
+            movedOn = true
             skipped = Skip(title: next.plan.title, before: skipRaw, weekBefore: weekSkip)
             if let slot = next.slot {
                 weekSkip = WeekSchedule.skipping(slot, of: next.upcoming)?.timeIntervalSince1970 ?? 0
@@ -458,6 +534,7 @@ private struct HomeTab: View {
 
     private func undoSkip(_ skip: Skip) {
         withAnimation(Motion.bar(reduceMotion)) {
+            movedOn = false
             skipRaw = skip.before
             weekSkip = skip.weekBefore
             skipped = nil
@@ -481,8 +558,8 @@ private struct HomeTab: View {
     }
 
     private var goal: some View {
-        let goal = max(1, custom.weeklyGoal)
-        let done = summary.weekSessions
+        let goal = weekShown ? week.goal : max(1, custom.weeklyGoal)
+        let done = week.sessions
         let left = goal - done
         let size: CGFloat = textSize.isAccessibilitySize ? 92 : 68
         // Beside the ring, the largest text would break in the middle of words.
@@ -490,11 +567,10 @@ private struct HomeTab: View {
         return layout {
             ZStack {
                 Circle().stroke(DashboardStyle.field, lineWidth: 9)
-                Circle().trim(from: 0, to: min(1, Double(done) / Double(goal)))
+                Circle().trim(from: 0, to: ring)
                     .stroke(DashboardStyle.highlightColour, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(Motion.ring(reduceMotion), value: done)
-                Text("\(done)/\(goal)").font(.headline.weight(.bold)).numeric()
+                Text("\(done)/\(goal)").font(.headline.weight(.bold)).numeric().rolls(Double(done))
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
             .padding(4.5)
@@ -527,21 +603,24 @@ private struct HomeTab: View {
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
         return HStack(spacing: 4) {
             ForEach(days, id: \.self) { day in
-                let trained = summary.trainedDays.contains(day)
+                let trained = week.days.contains(day)
                 let isToday = day == today
                 VStack(spacing: 5) {
                     Text(day.formatted(.australian.weekday(.narrow))).font(.footnote.weight(.semibold))
                         .foregroundStyle(isToday ? Color.primary : DashboardStyle.secondary)
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     ZStack {
-                        Circle().fill(trained ? DashboardStyle.highlightColour : Color.clear)
+                        if trained {
+                            Circle().fill(DashboardStyle.highlightColour)
+                                .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
+                        }
                         if isToday || !trained {
                             Circle().strokeBorder(isToday ? accent.accent : DashboardStyle.border, lineWidth: isToday ? 2 : 1.5)
                         }
-                        if trained {
-                            Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(DashboardStyle.highlightInk)
-                        }
+                        TickShape().trim(from: 0, to: trained ? 1 : 0)
+                            .stroke(DashboardStyle.highlightInk, style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
+                            .frame(width: 11, height: 8.5)
+                            .animation(Motion.tick(reduceMotion), value: trained)
                     }
                     .frame(width: 30, height: 30)
                 }

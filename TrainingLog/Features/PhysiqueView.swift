@@ -19,6 +19,7 @@ private struct PhysiqueTab: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.readAgain) private var readAgain
     @Query(sort: \WeighIn.recordedAt) private var weights: [WeighIn]
     @Query(sort: \ProgressPhoto.date, order: .reverse) private var photos: [ProgressPhoto]
@@ -153,6 +154,8 @@ private struct PhysiqueTab: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(weightCaption).font(.subheadline).foregroundStyle(DashboardStyle.secondary)
                         Text(weights.last.map { "\(decimal($0.kilograms)) kg" } ?? "–").font(.largeTitle.weight(.bold)).numeric()
+                            .rolls(weights.last?.kilograms ?? 0)
+                            .animation(Motion.landed(reduceMotion), value: weights.last?.kilograms)
                     }
                     .accessibilityElement(children: .combine)
                     if healthConnected && sendWeighIns, let latest = weights.last {
@@ -356,6 +359,7 @@ private struct PhysiqueTab: View {
 private struct WeightHistoryChart: View {
     @Environment(\.appAccent) private var accent
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedWeightID: UUID?
 
     let weights: [WeighIn]
@@ -377,6 +381,9 @@ private struct WeightHistoryChart: View {
         averageMarks = ChartLookup.envelope(indices) { means[$0] }
         positions = Dictionary(uniqueKeysWithValues: weights.enumerated().map { ($0.element.id, $0.offset) })
     }
+
+    /// Changes when a weigh-in is added, corrected or deleted.
+    private var logged: [Double] { weights.flatMap { [$0.recordedAt.timeIntervalSince1970, $0.kilograms] } }
 
     private var endDates: [Date] {
         guard let first = weights.first?.recordedAt, let last = weights.last?.recordedAt else { return [] }
@@ -473,6 +480,12 @@ private struct WeightHistoryChart: View {
         .chartTextSize()
         .accessibilityIdentifier("physique.weightChart")
         .frame(height: 190)
+        .reshapes("\(days)|\(targetWeight)|\(logged)", reduce: reduceMotion)
+        .animation(Motion.read(reduceMotion), value: selectedWeightID)
+        // The line bends to a new average, and reaches out to a new weigh-in once its sheet has gone.
+        .animation(Motion.period(reduceMotion), value: days)
+        .animation(Motion.landed(reduceMotion), value: logged)
+        .animation(Motion.landed(reduceMotion), value: targetWeight)
         .sensoryFeedback(.selection, trigger: selectedWeightID) { _, new in new != nil && Appearance.shared.custom.haptics }
         if let selected {
             let row = weights[selected]
@@ -918,6 +931,7 @@ private struct MeasurementList: View {
     @Environment(\.readAgain) private var readAgain
     @Environment(\.modelContext) private var context
     @Environment(\.appAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var rows: [BodyMeasurement]
     @State private var editing: BodyMeasurement?
     @State private var adding = false
@@ -931,6 +945,9 @@ private struct MeasurementList: View {
                       sort: [SortDescriptor(\BodyMeasurement.date, order: .reverse)])
     }
 
+    /// Changes when an entry is added, corrected or deleted.
+    private var logged: [Double] { rows.flatMap { [$0.date.timeIntervalSince1970, $0.value] } }
+
     var body: some View {
         let unit = MeasurementSite.unit(site)
         ThemedList {
@@ -938,6 +955,8 @@ private struct MeasurementList: View {
                 Section {
                     TrendPlot(points: rows.reversed().map { TrendPoint(date: $0.date, value: $0.value) },
                               color: accent.accent, unit: unit, label: site, height: 180)
+                        .reshapes("\(logged)", reduce: reduceMotion)
+                        .animation(Motion.landed(reduceMotion), value: logged)
                 }
             }
             Section {
@@ -1025,6 +1044,7 @@ private struct MeasurementEditor: View {
         row.date = date
         do {
             try context.save()
+            Haptic.tap()
             dismiss()
         } catch {
             context.rollback()

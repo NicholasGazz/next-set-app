@@ -30,6 +30,7 @@ struct ChartInspection: ViewModifier {
     @State private var selection: [InspectionPoint] = []
     /// The hint goes once a value has been read on any chart.
     @AppStorage("chartReadOnce") private var used = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -48,6 +49,7 @@ struct ChartInspection: ViewModifier {
                             Circle().strokeBorder(.primary, lineWidth: 2)
                                 .frame(width: 13, height: 13)
                                 .position(x: frame.minX + x, y: frame.minY + y)
+                                .animation(Motion.read(reduceMotion), value: item)
                                 .allowsHitTesting(false)
                         }
                         Rectangle().fill(.clear).contentShape(Rectangle())

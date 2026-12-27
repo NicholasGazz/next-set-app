@@ -123,6 +123,45 @@ struct SetNumber: View {
     }
 }
 
+/// A tick as one line, so it can draw itself.
+struct TickShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.addLines([(0, 0.55), (0.36, 0.9), (1, 0.1)].map { point in
+                CGPoint(x: rect.minX + point.0 * rect.width, y: rect.minY + point.1 * rect.height)
+            })
+        }
+    }
+}
+
+/// The circle beside a set: empty, ready to save, or saved. Saving fills it and draws the tick.
+struct SetTick: View {
+    let saved: Bool
+    let ready: Bool
+    let lit: Bool
+    @Environment(\.appAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let line = StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round)
+        ZStack {
+            Circle().fill(ready && !saved ? accent.accent.opacity(0.16) : Color.clear)
+            Circle().strokeBorder(ready || lit ? accent.accent : DashboardStyle.secondary.opacity(0.7), lineWidth: 2)
+                .opacity(saved ? 0 : 1)
+            TickShape().stroke(accent.accent, style: line).frame(width: 13, height: 10)
+                .opacity(ready && !saved ? 1 : 0)
+            if saved {
+                Circle().fill(DashboardStyle.highlightColour)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
+            }
+            TickShape().trim(from: 0, to: saved ? 1 : 0).stroke(DashboardStyle.highlightInk, style: line)
+                .frame(width: 13, height: 10)
+                .animation(Motion.tick(reduceMotion), value: saved)
+        }
+        .frame(width: 32, height: 32)
+    }
+}
+
 /// The filled circle beside a saved set.
 struct SavedTick: View {
     var body: some View {
@@ -130,6 +169,21 @@ struct SavedTick: View {
             .frame(width: 32, height: 32)
             .foregroundStyle(DashboardStyle.highlightInk)
             .background(DashboardStyle.highlightColour, in: Circle())
+    }
+}
+
+/// "All 3 sets saved", under an exercise or a day once nothing is left to do.
+struct AllSaved: View {
+    let count: Int
+
+    static func text(_ count: Int) -> String { count == 1 ? "Set saved" : "All \(count) sets saved" }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "checkmark").fontWeight(.bold).accessibilityHidden(true)
+            Text(Self.text(count)).fontWeight(.semibold).numeric()
+        }
+        .foregroundStyle(DashboardStyle.highlightColour)
     }
 }
 

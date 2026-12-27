@@ -78,6 +78,7 @@ struct WeighInEditor: View {
             row.recordedAt = date
             try HealthWeights.saved(row, isNew: entry == nil, in: context)
             try context.save()
+            Haptic.tap()
             sendToHealth(context)
             if entry == nil { onNewEntrySaved() }
             onSaved()
