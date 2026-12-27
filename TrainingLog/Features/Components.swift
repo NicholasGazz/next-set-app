@@ -24,9 +24,13 @@ enum Motion {
 }
 
 extension AnyTransition {
+    /// A plain fade, but what is leaving stops taking taps at once. Otherwise it lies over what replaces it
+    /// until the animation has settled, and catches a quick tap meant for that.
+    @MainActor static var fading: AnyTransition { .modifier(active: Fading(gone: true), identity: Fading(gone: false)) }
+
     /// New content comes in from the side it's towards, as the old fades where it is.
-    static func arriving(forward: Bool, reduce: Bool) -> AnyTransition {
-        reduce ? .opacity : .asymmetric(insertion: .offset(x: forward ? 46 : -46).combined(with: .opacity), removal: .opacity)
+    @MainActor static func arriving(forward: Bool, reduce: Bool) -> AnyTransition {
+        reduce ? .fading : .asymmetric(insertion: .offset(x: forward ? 46 : -46).combined(with: .opacity), removal: .fading)
     }
 }
 
@@ -36,7 +40,15 @@ extension View {
 
     /// For a graph whose marks move to their new places when it changes. With Reduce Motion the old graph
     /// fades out as the new one fades in, so `key` has to name everything that changes its shape.
-    func reshapes(_ key: String, reduce: Bool) -> some View { id(reduce ? key : "").transition(.opacity) }
+    func reshapes(_ key: String, reduce: Bool) -> some View { id(reduce ? key : "").transition(.fading) }
+}
+
+private struct Fading: ViewModifier {
+    let gone: Bool
+
+    func body(content: Content) -> some View {
+        content.opacity(gone ? 0 : 1).allowsHitTesting(!gone)
+    }
 }
 
 private struct Rolling: ViewModifier {

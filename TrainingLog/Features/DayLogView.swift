@@ -595,9 +595,9 @@ struct DayLogView: View {
             layout {
                 setMenu(card, row, index: index, lit: lit, stacked: stacked)
                 if row.saved && !correcting {
-                    savedSummary(row, index: index)
+                    savedSummary(row, index: index).transition(.fading)
                 } else {
-                    fields(card, row, index: index, lit: lit, correcting: correcting)
+                    fields(card, row, index: index, lit: lit, correcting: correcting).transition(.fading)
                 }
                 if !correcting {
                     if stacked && !row.saved {
@@ -611,7 +611,7 @@ struct DayLogView: View {
                     }
                 }
             }
-            if correcting { correctionButtons(row) }
+            if correcting { correctionButtons(row).transition(.fading) }
             if hint == row.id && !row.set.canComplete {
                 Text(needsWeight(row.set) ? "Type the weight first" : "Type the reps first")
                     .font(.footnote.weight(.semibold)).foregroundStyle(DashboardStyle.caution).padding(.leading, stacked ? 0 : 44)
@@ -907,6 +907,7 @@ struct DayLogView: View {
     }
 
     private func startCorrection(_ row: DayRow) {
+        guard correction?.row != row.id else { return }
         focused = nil
         withAnimation(Motion.save(reduceMotion)) {
             hint = nil
