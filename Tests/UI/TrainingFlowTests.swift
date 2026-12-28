@@ -451,6 +451,9 @@ final class TrainingFlowTests: XCTestCase {
         // It opens on Next Set's own folder, with the backup one folder down.
         let list = app.cells.matching(NSPredicate(format: "label CONTAINS %@ OR identifier CONTAINS %@", "backups-", "backups-")).firstMatch
         let first = app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.32))
+        // On a slow Mac it shows Browse for a while first, where that place is On My iPhone.
+        let browse = app.navigationBars["Browse"]
+        if browse.waitForExistence(timeout: 2) { _ = list.waitForExistence(timeout: 40) }
         if list.waitForExistence(timeout: 8) { list.tap() } else { first.tap() }
         let file = app.cells.matching(NSPredicate(format: "label CONTAINS %@ OR identifier CONTAINS %@",
                                                   "Next Set auto", "Next Set auto")).firstMatch
@@ -540,9 +543,18 @@ final class TrainingFlowTests: XCTestCase {
 
     /// The colour picker is iOS's own page, so any place on its grid will do.
     private func pickAnyColour(_ title: String) {
-        reveal(app.descendants(matching: .any).matching(identifier: "colour.pick").firstMatch).tap()
+        // In a list its frame is the whole row, so tap the round button at the right end of it.
+        let well = reveal(app.descendants(matching: .any).matching(identifier: "colour.pick").firstMatch)
+        let end = well.frame.width > 100 ? 1 - 36 / well.frame.width : 0.5
+        well.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)).tap()
         let close = app.buttons.matching(NSPredicate(format: "label ==[c] 'close'")).firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "The colour picker didn’t open")
+        if !close.waitForExistence(timeout: 10) {
+            // Says whether it was only slow, or the tap was lost.
+            let late = close.waitForExistence(timeout: 40)
+            if !late { well.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)).tap() }
+            let second = close.waitForExistence(timeout: 20)
+            return XCTFail("The colour picker didn’t open in 10 seconds. After 50: \(late). After a second tap: \(second).")
+        }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.62)).tap()
         screenshot(title)
         close.tap()
