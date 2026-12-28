@@ -156,8 +156,10 @@ struct TrainingRepository {
                              raises: raisesMaxes, in: context)
     }
 
-    /// Adds a workout read from a backup. The caller saves, so a restore stays one change.
-    func insertRestored(id: UUID, start: Date, end: Date?, notes: String, exercises: [WorkoutExercise]) throws {
+    /// Adds a workout read from a backup, which must not be on this phone yet. The caller saves, so a restore
+    /// stays one change. Looking for copies of it here would search everything restored so far, every time.
+    func insertRestored(id: UUID, start: Date, end: Date?, notes: String, exercises: [WorkoutExercise],
+                        known: inout Set<String>) throws {
         let row = WorkoutSession()
         row.id = id
         row.startedAt = start
@@ -165,7 +167,7 @@ struct TrainingRepository {
         row.notes = notes
         try row.replaceExercises(exercises)
         context.insert(row)
-        try WorkoutSetIndex.update(row, in: context)
+        try WorkoutSetIndex.update(row, in: context, exercises: &known, isNew: true)
     }
 
     /// Builds the set table and summaries again from the saved workouts. If the app closes before

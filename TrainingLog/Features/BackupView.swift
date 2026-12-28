@@ -314,8 +314,10 @@ struct TrainingBackup: Codable {
             for x in weights where !existing.weights.contains(x.id) {
                 let row = WeighIn(kilograms: x.kg, recordedAt: x.date); row.id = x.id; context.insert(row); count += 1
             }
+            var known = Set<String>()
             for x in sessions {
-                try repository.insertRestored(id: x.id, start: x.start, end: x.end, notes: x.notes, exercises: x.exercises)
+                try repository.insertRestored(id: x.id, start: x.start, end: x.end, notes: x.notes, exercises: x.exercises,
+                                              known: &known)
                 count += 1
             }
             for x in plans where !existing.plans.contains(x.id) {

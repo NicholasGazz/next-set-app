@@ -100,6 +100,9 @@ final class YearOfRecordsTests: XCTestCase {
             let context = ModelContext(empty)
             XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSession>()), 260 * years)
             XCTAssertEqual(try context.fetchCount(FetchDescriptor<WeighIn>()), 365 * years)
+            XCTAssertEqual(try WorkoutSetIndex.mismatches(in: context), [])
+            // Five years took 12 minutes when every workout first looked for copies of itself.
+            XCTAssertLessThan(restore, 120)
             print(String(format: "SPEED disk years=%d databaseBytes=%d backupBytes=%d export=%.2fs restore=%.2fs",
                          years, disk, bytes, export, restore))
         }
