@@ -135,6 +135,7 @@ struct Color: ShapeStyle, View, Leaf, Hashable {
 }
 struct HierarchicalShapeStyle: ShapeStyle { static let primary = Self(), secondary = Self(), tertiary = Self() }
 struct TintShapeStyle: ShapeStyle {}
+enum AccessibilityAdjustmentDirection { case increment, decrement }
 struct AngularGradient: ShapeStyle, View, Leaf { init(colors: [Color], center: UnitPoint) {} }
 extension Color { static let red = Color(rgb: 0xFF0000), yellow = Color(rgb: 0xFFFF00), green = Color(rgb: 0x00FF00), cyan = Color(rgb: 0x00FFFF), blue = Color(rgb: 0x0000FF), purple = Color(rgb: 0xFF00FF) }
 struct LinearGradient: ShapeStyle, View, Leaf { init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {} }
@@ -144,7 +145,7 @@ extension ShapeStyle where Self == Color { static var white: Color { .init(red: 
 extension ShapeStyle where Self == HierarchicalShapeStyle { static var primary: Self { .init() }; static var secondary: Self { .init() }; static var tertiary: Self { .init() } }
 extension ShapeStyle where Self == TintShapeStyle { static var tint: Self { .init() } }
 extension ShapeStyle where Self == Material { static var regularMaterial: Self { .init() }; static var bar: Self { .init() }; static var thinMaterial: Self { .init() } }
-struct UnitPoint { static let top = Self(), bottom = Self(), leading = Self(), trailing = Self(), center = Self() }
+struct UnitPoint { init(x: CGFloat, y: CGFloat) {}; init() {}; static let top = Self(), bottom = Self(), leading = Self(), trailing = Self(), center = Self() }
 struct StrokeStyle { init(lineWidth: CGFloat = 1, lineCap: CGLineCap = .butt, lineJoin: CGLineJoin = .miter, miterLimit: CGFloat = 10, dash: [CGFloat] = [], dashPhase: CGFloat = 0) {} }
 enum CGLineCap { case butt, round, square }
 enum CGLineJoin { case miter, round, bevel }
@@ -552,6 +553,7 @@ extension View {
     func accessibilityHidden(_ b: Bool) -> some View { Mod() }
     func accessibilityAddTraits(_ t: AccessibilityTraits) -> some View { Mod() }
     func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { Mod() }
+    func accessibilityAdjustableAction(_ f: @escaping (AccessibilityAdjustmentDirection) -> Void) -> some View { Mod() }
     func accessibilityAction(named: String, _ f: @escaping () -> Void) -> some View { Mod() }
     func accessibilityShowsLargeContentViewer() -> some View { Mod() }
 }

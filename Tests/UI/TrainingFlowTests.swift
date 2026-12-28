@@ -549,16 +549,24 @@ final class TrainingFlowTests: XCTestCase {
         XCTAssertTrue(bench.label.contains("110"), bench.label)
     }
 
-    /// The colour picker is iOS's own page, so any place on its grid will do.
+    /// Picks one on the grid, then makes it brighter with a slider.
     private func pickAnyColour(_ title: String) {
         reveal(app.buttons["colour.pick"].firstMatch).tap()
-        let close = app.buttons.matching(NSPredicate(format: "label ==[c] 'close'")).firstMatch
-        // The first one on a fresh simulator can take 10 seconds to load.
-        XCTAssertTrue(close.waitForExistence(timeout: 25), "The colour picker didn’t open")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.62)).tap()
+        let cell = app.buttons["colour.cell.4.8"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 10), "The colour picker didn’t open")
+        cell.tap()
+        XCTAssertTrue(cell.isSelected)
         screenshot(title)
-        close.tap()
-        waitUntilGone(close)
+        app.buttons["Sliders"].firstMatch.tap()
+        let slider = app.descendants(matching: .any)["colour.slider.Brightness"].firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 6))
+        XCTAssertEqual(slider.value as? String, "40%")
+        let track = { slider.coordinate(withNormalizedOffset: CGVector(dx: $0, dy: 0.7)) }
+        track(0.4).press(forDuration: 0.1, thenDragTo: track(0.7))
+        XCTAssertNotEqual(slider.value as? String, "40%")
+        screenshot(title + ", sliders")
+        app.buttons["colour.close"].firstMatch.tap()
+        waitUntilGone(app.buttons["colour.close"].firstMatch)
     }
 
     func testPickingACustomColour() {

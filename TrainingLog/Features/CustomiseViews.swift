@@ -300,7 +300,7 @@ struct DayStyleEditor: View {
                 if let picked = style.picked, let shown = picked.preview {
                     circle(shown, "Custom colour", chosen: picked.on) { style.pick(picked.hex) }
                 }
-                ColourWell(hex: style.picked?.hex, start: style.colour.colour) { style.pick($0) }
+                ColourWell(note: "This training day.", hex: style.picked?.hex, start: style.colour.colour) { style.pick($0) }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
                 ForEach(DayStyle.icons, id: \.self) { icon in

@@ -448,7 +448,7 @@ struct AppearanceSettingsView: View {
     }
 }
 
-/// One colour a row, by name, with a tick on the one in use, and the iPhone's colour picker under them.
+/// One colour a row, by name, with a tick on the one in use, and the colour picker under them.
 struct ColourList<Item: Hashable>: View {
     let title: String
     let hint: String
@@ -478,7 +478,7 @@ struct ColourList<Item: Hashable>: View {
                             .buttonStyle(PressStyle())
                             .accessibilityAddTraits(picked.on ? .isSelected : [])
                     }
-                    ColourWell(title: picked == nil ? "Custom colour" : nil, hex: picked?.hex, start: colour(selection), pick: pick)
+                    ColourWell(title: picked == nil ? "Custom colour" : nil, note: hint, hex: picked?.hex, start: colour(selection), pick: pick)
                 }
             } footer: {
                 Note(hint + " A custom colour is made a little darker or lighter if it would be hard to read on your theme.")
@@ -501,20 +501,23 @@ struct ColourList<Item: Hashable>: View {
     }
 }
 
-/// Opens the iPhone's colour picker.
+/// Opens the colour picker.
 struct ColourWell: View {
     /// The whole row opens the picker when it has a title.
     var title: String?
+    /// What the colour is for.
+    let note: String
     /// The colour picked earlier. Without one the picker opens on `start`.
     let hex: String?
     let start: Color
     let pick: (String) -> Void
+    @State private var open = false
     private static let rainbow = [Color.red, .yellow, .green, .cyan, .blue, .purple, .red]
     private var shown: Color { Color.rgb(hex: hex).map { Color(rgb: $0) } ?? start }
 
     var body: some View {
         Button {
-            ColourPicker.show(title: "Pick a custom colour", start: shown) { pick($0.hexString) }
+            open = true
         } label: {
             HStack(spacing: 12) {
                 if let title {
@@ -531,5 +534,8 @@ struct ColourWell: View {
         .buttonStyle(PressStyle())
         .accessibilityLabel("Pick a custom colour")
         .accessibilityIdentifier("colour.pick")
+        .sheet(isPresented: $open) {
+            ColourPickerPage(note: note, start: Color.rgb(hex: hex ?? start.hexString) ?? 0, pick: pick)
+        }
     }
 }
