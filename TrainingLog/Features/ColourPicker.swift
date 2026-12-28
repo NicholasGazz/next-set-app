@@ -12,6 +12,7 @@ import UIKit
 
     /// `pick` gets every colour that is tapped or dragged over, until the picker is closed.
     static func show(title: String, start: Color, pick: @escaping (Color) -> Void) {
+        note("asked for")
         guard let presenter = FilePicker.topController(), !(presenter is UIColorPickerViewController) else { return }
         let owner = ColourPicker(pick: pick)
         let picker = UIColorPickerViewController()
@@ -26,7 +27,15 @@ import UIKit
             .custom { min($0.maximumDetentValue, grid + 215) }, .large()
         ]
         current = owner
-        presenter.present(picker, animated: true)
+        presenter.present(picker, animated: true) { note("on the screen") }
+        note("presenting over \(type(of: presenter)), taken: \(presenter.presentedViewController === picker)")
+    }
+
+    /// For the interface tests' log, which `[log]` in a commit message keeps.
+    private static func note(_ text: String) {
+        #if DEBUG
+        NSLog("ColourPicker: %@", text)
+        #endif
     }
 
     func colorPickerViewController(_ controller: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {

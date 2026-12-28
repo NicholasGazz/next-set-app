@@ -119,11 +119,20 @@ jobs:
             done) &
             watcher=$!
           fi
+          # "[log]" keeps what iOS says about the app and its colour picker.
+          logger=""
+          if [[ "$MESSAGE" == *"[log]"* ]]; then
+            xcrun simctl spawn "$device" log stream --style compact --level info --predicate \
+              '(process == "TrainingLog" AND subsystem != "com.apple.Accessibility") OR process CONTAINS[c] "ColorPicker" OR eventMessage CONTAINS[c] "ColorPicker"' \
+              > build/app-activity/system.log 2>&1 &
+            logger=$!
+          fi
           xcodebuild test -project TrainingLog.xcodeproj -scheme TrainingLog \
             -destination "platform=iOS Simulator,id=$device" $only \
             -parallel-testing-enabled NO -derivedDataPath build/simulator \
             -resultBundlePath build/interface.xcresult > build/interface-tests.log 2>&1 || true
-          if [ -n "$watcher" ]; then kill "$watcher" || true; fi
+          for helper in $watcher $logger; do kill "$helper" || true; done
+          gzip -f build/app-activity/system.log 2>/dev/null || true
           grep -E "error:|failed|passed|Executed|TEST (SUCCEEDED|FAILED)" build/interface-tests.log || true
           grep -q "TEST SUCCEEDED" build/interface-tests.log
       # Runs after a failure too, so a failed test still leaves its pictures.
