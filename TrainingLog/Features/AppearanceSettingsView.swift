@@ -461,6 +461,7 @@ struct ColourList<Item: Hashable>: View {
     let choose: (Item) -> Void
     /// Takes the new colour as "#RRGGBB", or the earlier one again when its row is tapped.
     let pick: (String) -> Void
+    @State private var picking = false
     @Environment(\.appAccent) private var accent
 
     var body: some View {
@@ -478,7 +479,7 @@ struct ColourList<Item: Hashable>: View {
                             .buttonStyle(PressStyle())
                             .accessibilityAddTraits(picked.on ? .isSelected : [])
                     }
-                    ColourWell(title: picked == nil ? "Custom colour" : nil, note: hint, hex: picked?.hex, start: colour(selection), pick: pick)
+                    ColourWell(title: picked == nil ? "Custom colour" : nil, hex: picked?.hex, start: colour(selection)) { picking = true }
                 }
             } footer: {
                 Note(hint + " A custom colour is made a little darker or lighter if it would be hard to read on your theme.")
@@ -486,6 +487,8 @@ struct ColourList<Item: Hashable>: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // Not from its row: the list can make the row again when the colour changes, and the picker started over.
+        .sheet(isPresented: $picking) { ColourPickerPage(note: hint, hex: picked?.hex, start: colour(selection), pick: pick) }
     }
 
     private func row(_ colour: Color, _ name: String, chosen: Bool) -> some View {
@@ -501,24 +504,19 @@ struct ColourList<Item: Hashable>: View {
     }
 }
 
-/// Opens the colour picker.
+/// The round button for the colour picker. The page it is on shows the picker.
 struct ColourWell: View {
     /// The whole row opens the picker when it has a title.
     var title: String?
-    /// What the colour is for.
-    let note: String
     /// The colour picked earlier. Without one the picker opens on `start`.
     let hex: String?
     let start: Color
-    let pick: (String) -> Void
-    @State private var open = false
+    let open: () -> Void
     private static let rainbow = [Color.red, .yellow, .green, .cyan, .blue, .purple, .red]
     private var shown: Color { Color.rgb(hex: hex).map { Color(rgb: $0) } ?? start }
 
     var body: some View {
-        Button {
-            open = true
-        } label: {
+        Button(action: open) {
             HStack(spacing: 12) {
                 if let title {
                     Text(title).foregroundStyle(Color.primary)
@@ -534,8 +532,5 @@ struct ColourWell: View {
         .buttonStyle(PressStyle())
         .accessibilityLabel("Pick a custom colour")
         .accessibilityIdentifier("colour.pick")
-        .sheet(isPresented: $open) {
-            ColourPickerPage(note: note, start: Color.rgb(hex: hex ?? start.hexString) ?? 0, pick: pick)
-        }
     }
 }

@@ -284,6 +284,8 @@ private struct PinList: View {
 /// Colour and icon for one program day.
 struct DayStyleEditor: View {
     @Binding var style: DayStyle
+    /// Shows the colour picker, which belongs to the page and not to this row.
+    let pickColour: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -300,7 +302,7 @@ struct DayStyleEditor: View {
                 if let picked = style.picked, let shown = picked.preview {
                     circle(shown, "Custom colour", chosen: picked.on) { style.pick(picked.hex) }
                 }
-                ColourWell(note: "This training day.", hex: style.picked?.hex, start: style.colour.colour) { style.pick($0) }
+                ColourWell(hex: style.picked?.hex, start: style.colour.colour, open: pickColour)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
                 ForEach(DayStyle.icons, id: \.self) { icon in

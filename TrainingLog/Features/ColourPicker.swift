@@ -83,11 +83,13 @@ struct ColourPickerPage: View {
     @State private var sliding = false
     @Environment(\.dismiss) private var dismiss
 
-    init(note: String, start: UInt32, pick: @escaping (String) -> Void) {
+    /// Opens on the colour picked earlier, or on `start` without one.
+    init(note: String, hex: String?, start: Color, pick: @escaping (String) -> Void) {
+        let first = PickerColour(rgb: Color.rgb(hex: hex ?? start.hexString) ?? 0)
         self.note = note
         self.pick = pick
-        _colour = State(initialValue: PickerColour(rgb: start))
-        _given = State(initialValue: PickerColour(rgb: start))
+        _colour = State(initialValue: first)
+        _given = State(initialValue: first)
     }
 
     var body: some View {

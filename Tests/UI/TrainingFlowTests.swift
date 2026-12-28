@@ -564,6 +564,13 @@ final class TrainingFlowTests: XCTestCase {
         let track = { slider.coordinate(withNormalizedOffset: CGVector(dx: $0, dy: 0.7)) }
         track(0.4).press(forDuration: 0.1, thenDragTo: track(0.7))
         XCTAssertNotEqual(slider.value as? String, "40%")
+        // The picker once went back to its grid when a slider was let go. Another slide has to work without choosing Sliders again.
+        let strength = app.descendants(matching: .any)["colour.slider.Strength"].firstMatch
+        let before = strength.value as? String
+        strength.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.7))
+            .press(forDuration: 0.1, thenDragTo: strength.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+        XCTAssertNotEqual(strength.value as? String, before)
+        XCTAssertTrue(app.buttons["Sliders"].firstMatch.isSelected)
         screenshot(title + ", sliders")
         app.buttons["colour.close"].firstMatch.tap()
         waitUntilGone(app.buttons["colour.close"].firstMatch)

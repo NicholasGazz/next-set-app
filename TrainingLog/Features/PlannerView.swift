@@ -216,6 +216,7 @@ struct PlanEditor: View {
     @State private var style = DayStyle(colour: .grey, icon: "dumbbell.fill")
     @State private var styleEdited = false
     @State private var choosingStyle = false
+    @State private var pickingColour = false
     @Environment(\.appAccent) private var accent
 
     /// What the title bar says. It stays put while the name is being typed.
@@ -254,6 +255,10 @@ struct PlanEditor: View {
                 ExercisePicker { name, entry in
                     items.append(PlanMovement(name: name, catalogueID: entry?.id, metric: entry?.defaultMetric))
                 }
+            }
+            .sheet(isPresented: $pickingColour) {
+                let look = shownStyle.wrappedValue
+                ColourPickerPage(note: "This training day.", hex: look.picked?.hex, start: look.colour.colour) { shownStyle.wrappedValue.pick($0) }
             }
             .sheet(item: $editingItem) { item in
                 PlanItemEditor(item: item) { updated in
@@ -308,7 +313,7 @@ struct PlanEditor: View {
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityValue(choosingStyle ? "Open" : "Closed")
-                if choosingStyle { DayStyleEditor(style: shownStyle) }
+                if choosingStyle { DayStyleEditor(style: shownStyle) { pickingColour = true } }
             }
         }
     }
