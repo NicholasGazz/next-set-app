@@ -591,10 +591,12 @@ final class TrainingFlowTests: XCTestCase {
         XCTAssertFalse(custom.isSelected)
         custom.tap()
         XCTAssertTrue(custom.isSelected)
+        // The rest is in dark. The app is told, as the simulator ignores being switched from a test.
+        app.launchArguments += ["-nextSetAppearance", "Dark"]
         relaunch()
         openSettings("Look and feel")
         XCTAssertTrue(reveal(button(startingWith: "Done, ")).label.contains("Custom"))
-        screenshot("Look and feel, custom Done")
+        screenshot("Look and feel, custom Done, dark")
         back()
 
         reveal(button(startingWith: "Stats and records")).tap()
@@ -602,20 +604,18 @@ final class TrainingFlowTests: XCTestCase {
         reveal(squat).tap()
         XCTAssertTrue(app.buttons["Violet"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["Violet"].isSelected)
-        XCUIDevice.shared.appearance = .dark
         pickAnyColour("Colour picker, lift, dark")
         back()
         XCTAssertTrue(reveal(squat).label.contains("custom"), squat.label)
         screenshot("Lift colours, dark")
-        XCUIDevice.shared.appearance = .light
         back()
 
         reveal(button(startingWith: "Program days")).tap()
         reveal(app.buttons["planner.edit.Leg day"].firstMatch).tap()
         reveal(button(startingWith: "Colour and icon")).tap()
-        pickAnyColour("Colour picker, day")
+        pickAnyColour("Colour picker, day, dark")
         XCTAssertTrue(app.buttons["Custom colour"].firstMatch.isSelected)
-        screenshot("Edit day, custom colour")
+        screenshot("Edit day, custom colour, dark")
         app.buttons["Save"].firstMatch.tap()
         waitUntilGone(app.buttons["Custom colour"].firstMatch)
     }
