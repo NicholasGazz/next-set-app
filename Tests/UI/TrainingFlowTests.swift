@@ -517,6 +517,8 @@ final class TrainingFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["day.saved.0"].firstMatch.waitForExistence(timeout: 6))
         XCTAssertTrue(anything(containing: "New 1RM").waitForExistence(timeout: 6))
         screenshot("New 1RM")
+        // The keyboard is open on the next set, over the tab bar.
+        back()
         app.tabBars.buttons["1RM"].tap()
         let bench = app.buttons["1rm.tile.bench-press"]
         XCTAssertTrue(bench.waitForExistence(timeout: 6))
@@ -524,10 +526,13 @@ final class TrainingFlowTests: XCTestCase {
         screenshot("1RM raised")
 
         app.tabBars.buttons["Home"].tap()
+        reveal(app.buttons["programme.day.Push day"]).tap()
+        XCTAssertTrue(anything(containing: "New 1RM").waitForExistence(timeout: 6))
         app.buttons["day.saved.0"].firstMatch.tap()
         XCTAssertTrue(app.buttons["day.deleteSet"].firstMatch.waitForExistence(timeout: 6))
         app.buttons["day.deleteSet"].firstMatch.tap()
         waitUntilGone(anything(containing: "New 1RM"))
+        back()
         app.tabBars.buttons["1RM"].tap()
         XCTAssertTrue(bench.waitForExistence(timeout: 6))
         XCTAssertTrue(bench.label.contains("110"), bench.label)
