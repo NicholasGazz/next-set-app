@@ -71,6 +71,8 @@ struct DayLogView: View {
     @State private var pendingDraft: Task<Void, Never>?
     @State private var correction: Correction?
     @State private var undo: Undo?
+    /// Saved sets that raised a 1RM, and still hold it.
+    @State private var raised: Set<UUID> = []
     /// The row whose tick was tapped before it was filled in.
     @State private var hint: UUID?
     @State private var editingPlan = false
@@ -616,6 +618,12 @@ struct DayLogView: View {
                 Text(needsWeight(row.set) ? "Type the weight first" : "Type the reps first")
                     .font(.footnote.weight(.semibold)).foregroundStyle(DashboardStyle.caution).padding(.leading, stacked ? 0 : 44)
             }
+            if row.saved && !correcting && raised.contains(row.id) {
+                Label("New 1RM", systemImage: "trophy.fill").font(.footnote.weight(.semibold))
+                    .foregroundStyle(DashboardStyle.highlightColour).padding(.leading, stacked ? 0 : 44)
+                    .accessibilityIdentifier("day.newMax.\(index)")
+                    .transition(.fading)
+            }
             if let line = historyLine(card, row, lit: lit && !row.saved) {
                 Text(line).font(.footnote).foregroundStyle(DashboardStyle.secondary).numeric().padding(.leading, stacked ? 0 : 44)
             }
@@ -899,7 +907,7 @@ struct DayLogView: View {
         }
         sheet.startedAt = nil
         finishChange()
-        if sheet.isFinished { Haptic.finish() } else { Haptic.tap() }
+        if sheet.isFinished || !raised.isDisjoint(with: ids) { Haptic.finish() } else { Haptic.tap() }
         hint = nil
         focused = onward ? next.map { FieldID(set: $0.id, load: needsWeight($0.set)) } : nil
         dropStaleFocus()
@@ -984,8 +992,13 @@ struct DayLogView: View {
 
     private func finishChange(keepingUndo: Bool = false) {
         if !keepingUndo { undo = nil }
+        withAnimation(Motion.save(reduceMotion)) { findRaised() }
         revision = DataRevision.shared.value
         flushDraft()
+    }
+
+    private func findRaised() {
+        raised = RaisedMax.sets(among: sheet.rows.filter(\.saved).map(\.id), in: context)
     }
 
     private func performUndo(_ last: Undo) {
@@ -1109,6 +1122,7 @@ struct DayLogView: View {
             loadedAt = .now
             loaded = true
             unreadable = false
+            findRaised()
             loadFullHistory()
         } catch {
             unreadable = true

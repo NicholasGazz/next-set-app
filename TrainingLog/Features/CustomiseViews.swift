@@ -109,11 +109,18 @@ struct StatsSettingsView: View {
     @Query(sort: \IndexedExercise.name) private var logged: [IndexedExercise]
     @State private var pinning = false
     @State private var addingLift = false
+    /// The lift whose colour is being chosen.
+    @State private var colouring: String?
+    @Environment(\.appAccent) private var accent
     @State private var addingSite = false
     @State private var siteName = ""
 
     private var names: [String: String] {
         Dictionary(logged.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func change(_ key: String, _ edit: (inout TrackedLift) -> Void) {
+        if let i = store.custom.lifts.firstIndex(where: { $0.key == key }) { edit(&store.custom.lifts[i]) }
     }
 
     var body: some View {
@@ -149,15 +156,15 @@ struct StatsSettingsView: View {
             Section {
                 ForEach($store.custom.lifts) { $lift in
                     HStack {
-                        Circle().fill(lift.colour.colour).frame(width: 12, height: 12)
+                        Circle().fill(lift.shownColour).frame(width: 12, height: 12)
                         TextField("Name", text: $lift.name)
-                        Menu {
-                            Picker("Colour", selection: $lift.colour) {
-                                ForEach(DayColour.allCases) { Text($0.name).tag($0) }
-                            }
-                        } label: {
-                            Text(lift.colour.name).font(.subheadline)
+                        Button { colouring = lift.key } label: {
+                            Text(lift.usesPicked ? "Custom" : lift.colour.name).font(.subheadline).foregroundStyle(accent.accent)
+                                .frame(minWidth: 44, minHeight: 34, alignment: .trailing).contentShape(Rectangle())
                         }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel("\(lift.name) colour, \(lift.usesPicked ? "custom" : lift.colour.name.lowercased())")
+                        .accessibilityIdentifier("stats.liftColour." + lift.key)
                     }
                     // iOS starts the line at the last text in the row, which is the colour's name.
                     .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
@@ -169,6 +176,14 @@ struct StatsSettingsView: View {
                 ListHeading("1RM tab")
             } footer: {
                 Note("Tested 1RMs you've logged for removed lifts are kept and still listed in 1RM history.")
+            }
+            Section {
+                Toggle("Update 1RMs from my sets", isOn: $store.custom.raisesMaxes)
+                    .accessibilityIdentifier("stats.raisesMaxes")
+            } header: {
+                ListHeading("1RM updates")
+            } footer: {
+                Note("When you save a set heavier than your 1RM, that weight becomes the new 1RM, whatever the reps: 120 kg for 5 makes it 120 kg. It works for any exercise that already has a 1RM, and starts with the next set you save. Warm-ups, assistance and added weight don’t count. If you correct or delete the set, the 1RM follows.")
             }
             Section(heading: "Physique") {
                 ForEach(store.custom.measurementSites, id: \.self) { Text($0) }
@@ -189,6 +204,13 @@ struct StatsSettingsView: View {
         .toolbar { EditButton() }
         .navigationTitle("Stats and records")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $colouring) { key in
+            if let lift = store.custom.lifts.first(where: { $0.key == key }) {
+                ColourList(title: lift.name, hint: "This lift on the 1RM tab.", items: DayColour.allCases,
+                           colour: { $0.colour }, name: { $0.name }, selection: lift.colour, picked: lift.picked,
+                           choose: { named in change(key) { $0.choose(named) } }) { hex in change(key) { $0.pick(hex) } }
+            }
+        }
         .sheet(isPresented: $pinning) { PinExercisePicker() }
         .sheet(isPresented: $addingLift) {
             ExercisePicker { name, entry in
@@ -265,24 +287,21 @@ struct DayStyleEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(DayColour.allCases) { colour in
-                        Button {
-                            style.colour = colour
-                        } label: {
-                            Circle().fill(colour.colour).frame(width: 30, height: 30)
-                                .overlay { Circle().strokeBorder(Color.primary, lineWidth: style.colour == colour ? 3 : 0) }
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(DayColour.allCases) { colour in
+                            circle(colour.colour, colour.name, chosen: !style.usesPicked && style.colour == colour) { style.choose(colour) }
                         }
-                        .buttonStyle(PressStyle())
-                        .accessibilityLabel(colour.name)
-                        .accessibilityAddTraits(style.colour == colour ? .isSelected : [])
                     }
                 }
+                .scrollIndicators(.hidden)
+                // Beside the row and not in it, so they can be seen without scrolling.
+                if let picked = style.picked, let shown = picked.preview {
+                    circle(shown, "Custom colour", chosen: picked.on) { style.pick(picked.hex) }
+                }
+                ColourWell(hex: style.picked?.hex, start: style.colour.colour) { style.pick($0) }
             }
-            .scrollIndicators(.hidden)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
                 ForEach(DayStyle.icons, id: \.self) { icon in
                     Button {
@@ -290,9 +309,9 @@ struct DayStyleEditor: View {
                     } label: {
                         Image(systemName: icon)
                             .font(.title3)
-                            .foregroundStyle(style.icon == icon ? style.colour.colour : DashboardStyle.secondary)
+                            .foregroundStyle(style.icon == icon ? style.shownColour : DashboardStyle.secondary)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(style.icon == icon ? style.colour.colour.opacity(0.18) : Color.clear,
+                            .background(style.icon == icon ? style.shownColour.opacity(0.18) : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 10))
                     }
                     .buttonStyle(PressStyle())
@@ -302,5 +321,17 @@ struct DayStyleEditor: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private func circle(_ colour: Color, _ name: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle().fill(colour).frame(width: 30, height: 30)
+                .overlay { Circle().strokeBorder(Color.primary, lineWidth: chosen ? 3 : 0) }
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }

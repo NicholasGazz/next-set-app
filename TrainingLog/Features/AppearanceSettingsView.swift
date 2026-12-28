@@ -24,7 +24,7 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     var label: String { self == .original ? "Blue" : rawValue }
 
     var accent: Color {
-        if self == .custom, let rgb = Color.rgb(hex: Appearance.shared.custom.customAccent) { return Color(rgb: rgb) }
+        if self == .custom, let rgb = Color.rgb(hex: Appearance.shared.custom.customAccent) { return PickedColour.colour(rgb) }
         return DashboardStyle.adaptive(hexes)
     }
 
@@ -116,32 +116,35 @@ extension EnvironmentValues {
     }
 }
 
-enum TargetTextColour: String, Codable, CaseIterable, Identifiable {
+enum TargetTextColour: String, Codable, CaseIterable, Identifiable, NamedColour {
     case green = "Green", teal = "Teal", ocean = "Ocean", blue = "Blue", indigo = "Indigo", violet = "Violet", plum = "Plum"
     case pink = "Pink", coral = "Coral", red = "Red", orange = "Orange", amber = "Amber", gold = "Gold", bronze = "Bronze"
     case lime = "Lime", slate = "Slate", primary = "Primary text"
     static let preference = "nextSetTargetTextColour"
     var id: Self { self }
 
-    var colour: Color {
+    var colour: Color { self == .primary ? Color.primary : DashboardStyle.adaptive(hexes) }
+
+    /// Light, then dark.
+    var hexes: (UInt32, UInt32) {
         switch self {
-        case .green: DashboardStyle.record
-        case .blue: AccentChoice.original.accent
-        case .ocean: AccentChoice.ocean.accent
-        case .violet: AccentChoice.violet.accent
-        case .amber: AccentChoice.amber.accent
-        case .primary: Color.primary
-        case .red: AccentChoice.red.accent
-        case .teal: AccentChoice.teal.accent
-        case .indigo: AccentChoice.indigo.accent
-        case .plum: AccentChoice.plum.accent
-        case .pink: AccentChoice.pink.accent
-        case .coral: AccentChoice.coral.accent
-        case .orange: AccentChoice.orange.accent
-        case .gold: AccentChoice.gold.accent
-        case .bronze: AccentChoice.bronze.accent
-        case .lime: AccentChoice.lime.accent
-        case .slate: AccentChoice.slate.accent
+        case .green: DashboardStyle.recordHexes
+        case .blue: AccentChoice.original.hexes
+        case .ocean: AccentChoice.ocean.hexes
+        case .violet: AccentChoice.violet.hexes
+        case .amber: AccentChoice.amber.hexes
+        case .primary: (0x000000, 0xFFFFFF)
+        case .red: AccentChoice.red.hexes
+        case .teal: AccentChoice.teal.hexes
+        case .indigo: AccentChoice.indigo.hexes
+        case .plum: AccentChoice.plum.hexes
+        case .pink: AccentChoice.pink.hexes
+        case .coral: AccentChoice.coral.hexes
+        case .orange: AccentChoice.orange.hexes
+        case .gold: AccentChoice.gold.hexes
+        case .bronze: AccentChoice.bronze.hexes
+        case .lime: AccentChoice.lime.hexes
+        case .slate: AccentChoice.slate.hexes
         }
     }
 }
@@ -221,14 +224,7 @@ struct AppearanceSettingsView: View {
     @State private var icon: AppIconChoice = AppIconChoice.current
     @State private var iconFailed = false
 
-    private var customAccent: Binding<Color> {
-        Binding {
-            Color.rgb(hex: store.custom.customAccent).map { Color(rgb: $0) } ?? DashboardStyle.accent
-        } set: { colour in
-            store.custom.customAccent = colour.hexString
-            accent = .custom
-        }
-    }
+    private var targetShown: Color { store.custom.pickedTarget?.shown ?? targetColour.colour }
 
     var body: some View {
         ThemedList {
@@ -245,19 +241,36 @@ struct AppearanceSettingsView: View {
             }
             Section {
                 NavigationLink {
-                    ColourList(title: "Accent", hint: "The next set, buttons and charts. A very dark or very light custom colour can be hard to read on some themes.", items: AccentChoice.swatches,
-                               colour: { $0.accent }, name: { $0.label }, selection: $accent) {
-                        ColorPicker("Custom colour", selection: customAccent, supportsOpacity: false)
+                    ColourList(title: "Accent", hint: "The next set, buttons and charts.", items: AccentChoice.swatches,
+                               colour: { $0.accent }, name: { $0.label }, selection: accent,
+                               picked: store.custom.customAccent.map { PickedColour(hex: $0, on: accent == .custom) },
+                               choose: { accent = $0 }) { hex in
+                        store.custom.customAccent = hex
+                        accent = .custom
                     }
                 } label: { colourRow("Accent", accent.label, accent.accent) }
                 NavigationLink {
                     ColourList(title: "Done", hint: "Saved sets and days you trained.", items: HighlightChoice.allCases,
-                               colour: { $0.colour }, name: { $0.rawValue }, selection: $store.custom.highlight) { EmptyView() }
-                } label: { colourRow("Done", store.custom.highlight.rawValue, store.custom.highlight.colour) }
+                               colour: { $0.colour }, name: { $0.rawValue }, selection: store.custom.highlight,
+                               picked: store.custom.pickedHighlight, choose: { store.custom.choose($0) }) {
+                        store.custom.pickHighlight($0)
+                    }
+                } label: {
+                    colourRow("Done", store.custom.pickedHighlight?.on == true ? "Custom" : store.custom.highlight.rawValue, store.custom.highlightColour)
+                }
                 NavigationLink {
                     ColourList(title: "Target numbers", hint: "The reps to aim for while you log.", items: TargetTextColour.allCases,
-                               colour: { $0.colour }, name: { $0.rawValue }, selection: $targetColour) { EmptyView() }
-                } label: { colourRow("Target numbers", targetColour.rawValue, targetColour.colour) }
+                               colour: { $0.colour }, name: { $0.rawValue }, selection: targetColour,
+                               picked: store.custom.pickedTarget, choose: {
+                        targetColour = $0
+                        store.custom.pickedTarget?.on = false
+                    }) { hex in
+                        store.custom.pickedTarget = PickedColour(hex: hex)
+                        targetColour = Color.rgb(hex: hex).flatMap { TargetTextColour.nearest(to: $0) } ?? targetColour
+                    }
+                } label: {
+                    colourRow("Target numbers", store.custom.pickedTarget?.on == true ? "Custom" : targetColour.rawValue, targetShown)
+                }
             }
             Section {
                 Picker("Numbers", selection: $store.custom.numberStyle) {
@@ -369,7 +382,7 @@ struct AppearanceSettingsView: View {
         let selected = store.custom.theme == theme
         return Button {
             store.custom.theme = theme
-            store.custom.highlight = theme.highlight
+            store.custom.choose(theme.highlight)
             accent = theme.accent
         } label: {
             VStack(spacing: 6) {
@@ -435,43 +448,74 @@ struct AppearanceSettingsView: View {
     }
 }
 
-/// One colour a row, by name, with a tick on the one in use.
-private struct ColourList<Item: Hashable, Extra: View>: View {
+/// One colour a row, by name, with a tick on the one in use, and the iPhone's colour picker under them.
+struct ColourList<Item: Hashable>: View {
     let title: String
     let hint: String
     let items: [Item]
     let colour: (Item) -> Color
     let name: (Item) -> String
-    @Binding var selection: Item
-    @ViewBuilder var extra: Extra
+    let selection: Item
+    /// The colour picked earlier, if there is one, and whether it is in use.
+    let picked: PickedColour?
+    let choose: (Item) -> Void
+    /// Takes the new colour as "#RRGGBB", or the earlier one again when its row is tapped.
+    let pick: (String) -> Void
     @Environment(\.appAccent) private var accent
 
     var body: some View {
         ThemedList {
             Section {
                 ForEach(items, id: \.self) { item in
-                    Button {
-                        selection = item
-                    } label: {
-                        HStack(spacing: 12) {
-                            Circle().fill(colour(item)).frame(width: 26, height: 26).accessibilityHidden(true)
-                            Text(name(item)).foregroundStyle(Color.primary)
-                            Spacer(minLength: 0)
-                            if selection == item {
-                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(accent.accent).accessibilityHidden(true)
-                            }
-                        }
-                        .frame(minHeight: 32).contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityAddTraits(selection == item ? .isSelected : [])
+                    let chosen = picked?.on != true && selection == item
+                    Button { choose(item) } label: { row(colour(item), name(item), chosen: chosen) }
+                        .buttonStyle(PressStyle())
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
-                extra
+                HStack(spacing: 12) {
+                    if let picked, let shown = picked.preview {
+                        Button { pick(picked.hex) } label: { row(shown, "Custom colour", chosen: picked.on) }
+                            .buttonStyle(PressStyle())
+                            .accessibilityAddTraits(picked.on ? .isSelected : [])
+                    } else {
+                        Text("Custom colour").frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).accessibilityHidden(true)
+                    }
+                    ColourWell(hex: picked?.hex, start: colour(selection), pick: pick)
+                }
             } footer: {
-                Note(hint)
+                Note(hint + " A custom colour is made a little darker or lighter if it would be hard to read on your theme.")
             }
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ colour: Color, _ name: String, chosen: Bool) -> some View {
+        HStack(spacing: 12) {
+            Circle().fill(colour).frame(width: 26, height: 26).accessibilityHidden(true)
+            Text(name).foregroundStyle(Color.primary)
+            Spacer(minLength: 0)
+            if chosen {
+                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(accent.accent).accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: 32).contentShape(Rectangle())
+    }
+}
+
+/// The iPhone's colour picker, behind its round button.
+struct ColourWell: View {
+    /// The colour picked earlier. Without one the picker opens on `start`.
+    let hex: String?
+    let start: Color
+    let pick: (String) -> Void
+
+    var body: some View {
+        ColorPicker("Pick a custom colour", selection: Binding {
+            Color.rgb(hex: hex).map { Color(rgb: $0) } ?? start
+        } set: { pick($0.hexString) }, supportsOpacity: false)
+            .labelsHidden()
+            .frame(minWidth: 44, minHeight: 44)
+            .accessibilityIdentifier("colour.pick")
     }
 }

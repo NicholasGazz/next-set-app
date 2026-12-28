@@ -156,6 +156,49 @@ final class CustomisationTests: XCTestCase {
         for target in TargetTextColour.allCases { try check(TargetTextColour.preference, target.rawValue) }
     }
 
+    func testPickedColoursAreKeptBesideABuiltInOne() throws {
+        var settings = CustomSettings()
+        settings.pickHighlight("#A93271")
+        XCTAssertEqual(settings.highlight, .pink, "What an earlier version shows")
+        XCTAssertEqual(settings.pickedHighlight, PickedColour(hex: "#A93271"))
+        var lift = settings.lifts[0]
+        lift.pick("#9A4B01")
+        settings.lifts[0] = lift
+        XCTAssertEqual(lift.colour, .orange)
+        var day = DayStyle.automatic(for: "Pull")
+        day.pick("#FFFFFF")
+        settings.dayStyles = ["day": day]
+        settings.pickedTarget = PickedColour(hex: "#123456", on: false)
+        settings.raisesMaxes = true
+        let data = try JSONEncoder().encode(settings)
+        XCTAssertEqual(try JSONDecoder().decode(CustomSettings.self, from: data), settings)
+
+        settings.choose(HighlightChoice.gold)
+        XCTAssertEqual(settings.highlight, .gold)
+        XCTAssertNil(settings.pickedHighlight?.shown)
+        XCTAssertEqual(settings.pickedHighlight?.hex, "#A93271", "Kept to go back to")
+        settings.lifts[0].choose(.blue)
+        XCTAssertFalse(settings.lifts[0].usesPicked)
+        XCTAssertEqual(settings.lifts[0].picked?.hex, "#9A4B01")
+
+        // Settings from before 4.4 have none of these.
+        let before = #"{"highlight":"Teal","dayStyles":{"a":{"colour":"red","icon":"star.fill"}},"lifts":[{"key":"ohp","name":"Press","colour":"pink"}]}"#
+        let old = try JSONDecoder().decode(CustomSettings.self, from: Data(before.utf8))
+        XCTAssertEqual(old.highlight, .teal)
+        XCTAssertNil(old.pickedHighlight)
+        XCTAssertEqual(old.dayStyles["a"]?.colour, .red)
+        XCTAssertEqual(old.lifts.map(\.key), ["ohp"])
+        XCTAssertFalse(old.raisesMaxes)
+    }
+
+    func testTheClosestBuiltInColourIsFound() {
+        for colour in DayColour.allCases {
+            XCTAssertEqual(DayColour.nearest(to: colour.hexes.0), colour)
+            XCTAssertEqual(DayColour.nearest(to: colour.hexes.1), colour)
+        }
+        XCTAssertEqual(TargetTextColour.nearest(to: 0xFFFFFF), .primary)
+    }
+
     /// Every icon offered in Look and feel has to be in the app, or iOS refuses the change.
     @MainActor func testEveryAppIconIsInTheAppWithItsPicture() throws {
         let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any])

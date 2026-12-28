@@ -146,7 +146,7 @@ private struct ProgramDays: View {
         HStack(spacing: 12) {
             if Appearance.shared.custom.dayColours {
                 let style = Appearance.shared.custom.style(for: plan)
-                Image(systemName: style.icon).font(.title3.weight(.semibold)).foregroundStyle(style.colour.colour)
+                Image(systemName: style.icon).font(.title3.weight(.semibold)).foregroundStyle(style.shownColour)
                     .frame(width: 32).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -282,9 +282,9 @@ struct PlanEditor: View {
             HStack(spacing: 12) {
                 if Appearance.shared.custom.dayColours {
                     let look = shownStyle.wrappedValue
-                    Image(systemName: look.icon).font(.title3.weight(.semibold)).foregroundStyle(look.colour.colour)
+                    Image(systemName: look.icon).font(.title3.weight(.semibold)).foregroundStyle(look.shownColour)
                         .frame(width: 46, height: 46)
-                        .background(look.colour.colour.opacity(0.18), in: RoundedRectangle(cornerRadius: DashboardStyle.radius(13)))
+                        .background(look.shownColour.opacity(0.18), in: RoundedRectangle(cornerRadius: DashboardStyle.radius(13)))
                         .accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 0) {

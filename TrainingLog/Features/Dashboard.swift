@@ -711,7 +711,7 @@ private struct HomeTab: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     if custom.dayColours {
-                        Image(systemName: style.icon).font(.subheadline.weight(.bold)).foregroundStyle(style.colour.colour)
+                        Image(systemName: style.icon).font(.subheadline.weight(.bold)).foregroundStyle(style.shownColour)
                             .frame(minWidth: 20).accessibilityHidden(true)
                     }
                     Text(plan.title).font(.headline).foregroundStyle(Color.primary)

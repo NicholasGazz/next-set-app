@@ -23,6 +23,97 @@ extension Color {
     }
 }
 
+/// Built-in colours, each with a light and a dark version.
+protocol NamedColour: CaseIterable {
+    var hexes: (UInt32, UInt32) { get }
+}
+
+extension NamedColour {
+    /// The built-in colour that looks most like a picked one, for versions of the app that can't show the picked one.
+    static func nearest(to rgb: UInt32) -> Self? {
+        func distance(_ other: UInt32) -> Int {
+            [16, 8, 0].reduce(0) { total, shift in
+                let gap = Int((rgb >> UInt32(shift)) & 255) - Int((other >> UInt32(shift)) & 255)
+                return total + gap * gap
+            }
+        }
+        func closest(_ item: Self) -> Int { min(distance(item.hexes.0), distance(item.hexes.1)) }
+        return allCases.min { closest($0) < closest($1) }
+    }
+}
+
+/// A colour chosen with the colour picker. It is kept when a built-in one is chosen, to go back to.
+struct PickedColour: Codable, Hashable {
+    /// "#RRGGBB", as it was picked.
+    var hex: String
+    var on = true
+
+    /// The colour to show, or nil while a built-in one is in use.
+    var shown: Color? { on ? preview : nil }
+
+    var preview: Color? { Color.rgb(hex: hex).map { Self.colour($0) } }
+
+    static func colour(_ rgb: UInt32, on theme: AppTheme = Appearance.shared.custom.theme) -> Color {
+        DashboardStyle.adaptive(readable(rgb, on: theme))
+    }
+
+    /// The picked colour for light and for dark. It is moved towards black or white only as far as small text needs:
+    /// 4.5:1 on the theme's background, cards and fields, and on the lit row.
+    static func readable(_ rgb: UInt32, on theme: AppTheme) -> (UInt32, UInt32) {
+        func fit(_ side: Int) -> UInt32 {
+            let backs = (0..<3).map { theme.hexes[$0 * 2 + side] }
+            let dark = Contrast.brightness(backs[1]) < 0.2
+            func shade(_ step: Int) -> UInt32 { mix(rgb, with: dark ? 0xFFFFFF : 0, share: Double(step) / 100) }
+            func fits(_ step: Int) -> Bool {
+                let colour = shade(step)
+                let lit = mix(backs[1], with: colour, share: DashboardStyle.litOpacity)
+                return (backs + [lit]).allSatisfy { Contrast.ratio(colour, $0) >= 4.5 }
+            }
+            // Further towards black or white is always easier to read, so halve the range each time.
+            var low = 0, high = 100
+            while low < high {
+                let middle = (low + high) / 2
+                if fits(middle) { high = middle } else { low = middle + 1 }
+            }
+            return shade(low)
+        }
+        return (fit(0), fit(1))
+    }
+
+    /// How strongly the lit row takes a picked accent: a little less where a pale one would make the grey text on it too faint.
+    static func litOpacity(_ rgb: UInt32, on theme: AppTheme) -> Double {
+        let shown = readable(rgb, on: theme)
+        func fits(_ share: Double) -> Bool {
+            [(shown.0, theme.hexes[2], DashboardStyle.secondaryHexes.0), (shown.1, theme.hexes[3], DashboardStyle.secondaryHexes.1)]
+                .allSatisfy { colour, card, grey in Contrast.ratio(grey, mix(card, with: colour, share: share)) >= 4.5 }
+        }
+        return stride(from: DashboardStyle.litOpacity, to: 0.05, by: -0.01).first(where: fits) ?? 0.05
+    }
+
+    static func mix(_ rgb: UInt32, with other: UInt32, share: Double) -> UInt32 {
+        [16, 8, 0].reduce(0) { result, shift in
+            let from = Double((rgb >> UInt32(shift)) & 255), to = Double((other >> UInt32(shift)) & 255)
+            return result << 8 | UInt32((from + (to - from) * share).rounded())
+        }
+    }
+}
+
+/// The contrast between two colours, as the accessibility guidelines measure it.
+enum Contrast {
+    static func brightness(_ rgb: UInt32) -> Double {
+        let linear = [16, 8, 0].map { shift -> Double in
+            let part = Double((rgb >> UInt32(shift)) & 255) / 255
+            return part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    }
+
+    static func ratio(_ a: UInt32, _ b: UInt32) -> Double {
+        let first = brightness(a), second = brightness(b)
+        return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+    }
+}
+
 enum AppTheme: String, Codable, CaseIterable, Identifiable {
     case original = "Original"
     case chalk = "Chalk", paper = "Paper", sand = "Sand", butter = "Butter", sage = "Sage", sky = "Sky", lilac = "Lilac", blush = "Blush"
@@ -101,7 +192,7 @@ enum AppTheme: String, Codable, CaseIterable, Identifiable {
 }
 
 /// The colour for progress: Up next, finished sets, trained days.
-enum HighlightChoice: String, Codable, CaseIterable, Identifiable {
+enum HighlightChoice: String, Codable, CaseIterable, Identifiable, NamedColour {
     case mint = "Mint", teal = "Teal", ocean = "Ocean", blue = "Blue", indigo = "Indigo", violet = "Violet", plum = "Plum"
     case pink = "Pink", coral = "Coral", orange = "Orange", gold = "Gold", bronze = "Bronze", lime = "Lime"
     case slate = "Slate", white = "White"
@@ -244,7 +335,7 @@ enum TileDetail: String, Codable, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-enum DayColour: String, Codable, CaseIterable, Identifiable {
+enum DayColour: String, Codable, CaseIterable, Identifiable, NamedColour {
     case orange, blue, green, violet, pink, ocean, amber, red, grey
     var id: Self { self }
     var name: String { rawValue.capitalized }
@@ -267,9 +358,33 @@ enum DayColour: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct DayStyle: Codable, Equatable {
+/// Something with one of the day colours, or a picked one.
+protocol Coloured {
+    /// The colour in use, or the closest one to `picked`, which is what versions before 4.4 show.
+    var colour: DayColour { get set }
+    /// Added in 4.4.
+    var picked: PickedColour? { get set }
+}
+
+extension Coloured {
+    var shownColour: Color { picked?.shown ?? colour.colour }
+    var usesPicked: Bool { picked?.on == true }
+
+    mutating func choose(_ named: DayColour) {
+        colour = named
+        picked?.on = false
+    }
+
+    mutating func pick(_ hex: String) {
+        picked = PickedColour(hex: hex)
+        colour = Color.rgb(hex: hex).flatMap { DayColour.nearest(to: $0) } ?? colour
+    }
+}
+
+struct DayStyle: Codable, Equatable, Coloured {
     var colour: DayColour
     var icon: String
+    var picked: PickedColour?
 
     static let icons = ["arrow.up", "arrow.down", "figure.strengthtraining.traditional", "dumbbell.fill",
                         "figure.run", "flame.fill", "bolt.fill", "heart.fill", "star.fill", "mountain.2.fill"]
@@ -305,10 +420,11 @@ struct DayStyle: Codable, Equatable {
 }
 
 /// A lift shown on the 1RM tab.
-struct TrackedLift: Codable, Hashable, Identifiable {
+struct TrackedLift: Codable, Hashable, Identifiable, Coloured {
     var key: String
     var name: String
     var colour: DayColour
+    var picked: PickedColour?
     var id: String { key }
 
     static let defaults = [
@@ -324,6 +440,9 @@ struct CustomSettings: Codable, Equatable {
     var theme = AppTheme.original
     var highlight = HighlightChoice.mint
     var customAccent: String?
+    /// Added in 4.4. `highlight` and the target colour hold the closest built-in ones, for earlier versions.
+    var pickedHighlight: PickedColour?
+    var pickedTarget: PickedColour?
     var numberStyle = NumberStyle.standard
     var density = Density.regular
     var corners = Corners.soft
@@ -352,6 +471,8 @@ struct CustomSettings: Codable, Equatable {
     var showPoints = true
     var formula = OneRMFormula.epley
     var lifts = TrackedLift.defaults
+    /// Added in 4.4: a set heavier than the exercise's 1RM raises it. See `RaisedMax`.
+    var raisesMaxes = false
     var measurementSites = ["Waist", "Chest", "Hips", "Upper arm", "Thigh", "Calf", "Body fat"]
     var rollingDays = 7
     var showBMI = true
@@ -367,6 +488,8 @@ struct CustomSettings: Codable, Equatable {
         theme = value(.theme, base.theme)
         highlight = value(.highlight, base.highlight)
         customAccent = value(.customAccent, base.customAccent)
+        pickedHighlight = value(.pickedHighlight, base.pickedHighlight)
+        pickedTarget = value(.pickedTarget, base.pickedTarget)
         numberStyle = value(.numberStyle, base.numberStyle)
         density = value(.density, base.density)
         corners = value(.corners, base.corners)
@@ -393,6 +516,7 @@ struct CustomSettings: Codable, Equatable {
         showPoints = value(.showPoints, base.showPoints)
         formula = value(.formula, base.formula)
         lifts = value(.lifts, base.lifts)
+        raisesMaxes = value(.raisesMaxes, base.raisesMaxes)
         measurementSites = value(.measurementSites, base.measurementSites)
         rollingDays = value(.rollingDays, base.rollingDays)
         showBMI = value(.showBMI, base.showBMI)
@@ -401,6 +525,19 @@ struct CustomSettings: Codable, Equatable {
             homeCards.append(HomeCardSetting(card: card, on: card.defaultOn))
         }
         if !(weightStep.isFinite && weightStep > 0) { weightStep = base.weightStep }
+    }
+
+    /// The colour for done things, by the picker or by name.
+    var highlightColour: Color { pickedHighlight?.shown ?? highlight.colour }
+
+    mutating func choose(_ named: HighlightChoice) {
+        highlight = named
+        pickedHighlight?.on = false
+    }
+
+    mutating func pickHighlight(_ hex: String) {
+        pickedHighlight = PickedColour(hex: hex)
+        highlight = Color.rgb(hex: hex).flatMap { HighlightChoice.nearest(to: $0) } ?? highlight
     }
 
     func style(for plan: TrainingPlan) -> DayStyle {

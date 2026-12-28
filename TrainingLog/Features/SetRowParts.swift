@@ -88,7 +88,7 @@ struct TargetLabel: View {
     @AppStorage(TargetTextColour.preference) private var colour: TargetTextColour = .green
 
     var body: some View {
-        let number = Text(value).font(lit ? .headline : .footnote.weight(.semibold)).foregroundStyle(colour.colour)
+        let number = Text(value).font(lit ? .headline : .footnote.weight(.semibold)).foregroundStyle(Appearance.shared.custom.pickedTarget?.shown ?? colour.colour)
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 4) {
                 Text(label).foregroundStyle(DashboardStyle.secondary)

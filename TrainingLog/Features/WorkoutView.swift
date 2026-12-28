@@ -568,7 +568,8 @@ struct ClassicDayView: View {
         }
         DayEntryDraft.clear(plan.id)
         withAnimation(Motion.save(reduceMotion)) { keepSavedSets(in: workout) }
-        if isFinished { Haptic.finish() } else { Haptic.tap() }
+        let raised = !RaisedMax.sets(among: entered.map(\.id), in: context).isEmpty
+        if isFinished || raised { Haptic.finish() } else { Haptic.tap() }
     }
 
     /// Sets just saved stay in their rows as done, and rows not reached yet keep their weights.

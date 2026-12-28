@@ -500,6 +500,92 @@ final class TrainingFlowTests: XCTestCase {
         }
     }
 
+    /// With the setting on, 120 kg for 5 beats a 1RM of 110 kg. Deleting the set puts it back.
+    func testAHeavierSetRaisesTheMax() {
+        openSettings("Stats and records")
+        let toggle = app.switches["stats.raisesMaxes"].firstMatch
+        reveal(toggle)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 6), .completed, "The setting didn’t turn on")
+        screenshot("1RM updates")
+        relaunch()
+        reveal(app.buttons["programme.day.Push day"]).tap()
+        retype(app.textFields["day.load.0"].firstMatch, "120")
+        retype(app.textFields["day.reps.0"].firstMatch, "5")
+        app.buttons["day.saveSet"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["day.saved.0"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertTrue(anything(containing: "New 1RM").waitForExistence(timeout: 6))
+        screenshot("New 1RM")
+        app.tabBars.buttons["1RM"].tap()
+        let bench = app.buttons["1rm.tile.bench-press"]
+        XCTAssertTrue(bench.waitForExistence(timeout: 6))
+        XCTAssertTrue(bench.label.contains("120"), bench.label)
+        screenshot("1RM raised")
+
+        app.tabBars.buttons["Home"].tap()
+        app.buttons["day.saved.0"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["day.deleteSet"].firstMatch.waitForExistence(timeout: 6))
+        app.buttons["day.deleteSet"].firstMatch.tap()
+        waitUntilGone(anything(containing: "New 1RM"))
+        app.tabBars.buttons["1RM"].tap()
+        XCTAssertTrue(bench.waitForExistence(timeout: 6))
+        XCTAssertTrue(bench.label.contains("110"), bench.label)
+    }
+
+    /// The colour picker is iOS's own page, so any place on its grid will do.
+    private func pickAnyColour(_ title: String) {
+        reveal(app.descendants(matching: .any).matching(identifier: "colour.pick").firstMatch).tap()
+        let close = app.buttons.matching(NSPredicate(format: "label ==[c] 'close'")).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "The colour picker didn’t open")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.62)).tap()
+        screenshot(title)
+        close.tap()
+        waitUntilGone(close)
+    }
+
+    func testPickingACustomColour() {
+        openSettings("Look and feel")
+        reveal(button(startingWith: "Done, ")).tap()
+        XCTAssertTrue(app.buttons["Mint"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Mint"].isSelected)
+        pickAnyColour("Colour picker")
+        let custom = app.buttons["Custom colour"].firstMatch
+        XCTAssertTrue(reveal(custom).isSelected)
+        screenshot("Done, custom")
+        // A built-in colour doesn't lose it.
+        app.buttons["Slate"].tap()
+        XCTAssertTrue(app.buttons["Slate"].isSelected)
+        XCTAssertFalse(custom.isSelected)
+        custom.tap()
+        XCTAssertTrue(custom.isSelected)
+        relaunch()
+        openSettings("Look and feel")
+        XCTAssertTrue(reveal(button(startingWith: "Done, ")).label.contains("Custom"))
+        screenshot("Look and feel, custom Done")
+        back()
+
+        reveal(button(startingWith: "Stats and records")).tap()
+        let squat = app.buttons["stats.liftColour.squat"].firstMatch
+        reveal(squat).tap()
+        XCTAssertTrue(app.buttons["Violet"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Violet"].isSelected)
+        pickAnyColour("Colour picker, lift")
+        back()
+        XCTAssertTrue(reveal(squat).label.contains("custom"), squat.label)
+        screenshot("Lift colours")
+        back()
+
+        reveal(button(startingWith: "Program days")).tap()
+        reveal(app.buttons["planner.edit.Leg day"].firstMatch).tap()
+        reveal(button(startingWith: "Colour and icon")).tap()
+        pickAnyColour("Colour picker, day")
+        XCTAssertTrue(app.buttons["Custom colour"].firstMatch.isSelected)
+        screenshot("Edit day, custom colour")
+        app.buttons["Save"].firstMatch.tap()
+        waitUntilGone(app.buttons["Custom colour"].firstMatch)
+    }
+
     func testDayTileSize() {
         let day = app.buttons["programme.day.Leg day"]
         var heights: [CGFloat] = []

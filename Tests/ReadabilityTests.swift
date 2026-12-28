@@ -60,6 +60,40 @@ final class ReadabilityTests: XCTestCase {
         }
     }
 
+    /// The colour picker offers everything, so a picked colour is moved until it can be read.
+    func testAnyPickedColourCanBeReadOnEveryTheme() {
+        let steps: [UInt32] = [0, 51, 102, 153, 204, 255]
+        let picks = steps.flatMap { r in steps.flatMap { g in steps.map { r << 16 | g << 8 | $0 } } }
+        for look in looks {
+            let theme = AppTheme(rawValue: look.name.components(separatedBy: " ")[0])!
+            let card = parts(look.backs[1].colour)
+            var worst: [String: Double] = [:]
+            func note(_ text: UInt32, on back: [Double], _ name: String) {
+                worst[name] = min(worst[name] ?? 99, contrast(parts(text), back))
+            }
+            for rgb in picks {
+                let shown = pick(PickedColour.readable(rgb, on: theme), look.dark)
+                for back in look.backs { note(shown, on: parts(back.colour), back.name) }
+                let share = PickedColour.litOpacity(rgb, on: theme)
+                let lit = zip(parts(shown), card).map { $0 * share + $1 * (1 - share) }
+                note(shown, on: lit, "lit row")
+                note(pick(DashboardStyle.secondaryHexes, look.dark), on: lit, "secondary on lit row")
+                note(pick(DashboardStyle.highlightInkHexes, look.dark), on: parts(shown), "tick")
+            }
+            // The app rounds the lit row to whole colours and this doesn't.
+            for (name, ratio) in worst { XCTAssertGreaterThanOrEqual(ratio, 4.48, "\(name), \(look.name)") }
+        }
+    }
+
+    func testAPickedColourThatCanBeReadIsLeftAlone() {
+        XCTAssertEqual(PickedColour.readable(0x1655C9, on: .chalk).0, 0x1655C9)
+        XCTAssertEqual(PickedColour.readable(0x85B9FF, on: .midnight).1, 0x85B9FF)
+        let (light, dark) = PickedColour.readable(0xFF0000, on: .original)
+        XCTAssertNotEqual(light, dark, "One pick, darker on light and lighter on dark")
+        XCTAssertEqual(light & 0xFFFF, 0, "Still red")
+        XCTAssertEqual(dark >> 16, 0xFF, "Still red")
+    }
+
     /// The checks above trust the theme to say whether it's light or dark.
     func testAThemeLooksAsLightOrDarkAsItSays() {
         for look in looks {

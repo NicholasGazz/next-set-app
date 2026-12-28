@@ -15,14 +15,15 @@ enum DashboardStyle {
     static let secondary = adaptive(secondaryHexes)
     static let accent = adaptive(light: 0x1655C9, dark: 0x85B9FF)
     static let action = adaptive(light: 0x1F54D9, dark: 0x3568E8)
-    static let record = adaptive(light: 0x16764A, dark: 0x83EBAB)
+    static let recordHexes: (UInt32, UInt32) = (0x16764A, 0x83EBAB)
+    static let record = adaptive(recordHexes)
     static let cautionHexes: (UInt32, UInt32) = (0x8A5A00, 0xFFC56E)
     static let caution = adaptive(cautionHexes)
     static let destructiveHexes: (UInt32, UInt32) = (0xB3261E, 0xFF8493)
     static let destructive = adaptive(destructiveHexes)
 
     /// Progress colour: Up next, finished sets, trained days.
-    static var highlightColour: Color { custom.highlight.colour }
+    static var highlightColour: Color { custom.highlightColour }
     /// Text and icons drawn on the highlight colour.
     static let highlightInkHexes: (UInt32, UInt32) = (0xFFFFFF, 0x101114)
     static let highlightInk = adaptive(highlightInkHexes)
@@ -30,6 +31,9 @@ enum DashboardStyle {
     /// Behind the next set and a chosen row: a little of the accent, or the design's own blue on its own cards.
     static func lit(_ accent: AccentChoice) -> Color {
         let theme = custom.theme
+        if accent == .custom, let rgb = Color.rgb(hex: custom.customAccent) {
+            return accent.accent.opacity(PickedColour.litOpacity(rgb, on: theme))
+        }
         return accent == .original && (theme == .original || theme == .chalk)
             ? adaptive(litHexes) : accent.accent.opacity(litOpacity)
     }

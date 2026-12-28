@@ -152,7 +152,7 @@ private struct OneRepMaxTab: View {
             withAnimation(Motion.period(reduceMotion)) { selectedKey = isSelected ? nil : lift.key }
         } label: {
             HStack(spacing: 12) {
-                LiftShape(index: index).fill(lift.colour.colour).frame(width: 12, height: 12).accessibilityHidden(true)
+                LiftShape(index: index).fill(lift.shownColour).frame(width: 12, height: 12).accessibilityHidden(true)
                 AdaptiveRow(spacing: 2, alignment: .center) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(lift.name).font(.body.weight(.semibold))
@@ -245,7 +245,7 @@ private struct OneRepMaxTab: View {
 
     private func chart(_ points: [Point]) -> some View {
         let labels = lifts.map(\.name)
-        let colours = lifts.map(\.colour.colour)
+        let colours = lifts.map(\.shownColour)
         let low = points.map { $0.record.kilograms }.min() ?? 0
         let high = points.map { $0.record.kilograms }.max() ?? low
         let padding = max((high - low) * 0.14, high * 0.025, 0.1)
@@ -261,14 +261,14 @@ private struct OneRepMaxTab: View {
                 AreaMark(x: .value("Date", item.record.date),
                          yStart: .value("Baseline", floor), yEnd: .value("Weight (kg)", item.record.kilograms),
                          series: .value("Lift", item.lift.name))
-                    .foregroundStyle(LinearGradient(colors: [item.lift.colour.colour.opacity(0.25), item.lift.colour.colour.opacity(0.03)],
+                    .foregroundStyle(LinearGradient(colors: [item.lift.shownColour.opacity(0.25), item.lift.shownColour.opacity(0.03)],
                                                     startPoint: .top, endPoint: .bottom))
             }
             let isEnd = selectedKey == nil && ends.contains(item.id)
             // The lift's own shape, as in the list above. iOS 26 ignores custom shapes in a symbol scale.
             PointMark(x: .value("Date", item.record.date), y: .value("Weight (kg)", item.record.kilograms))
                 .symbol {
-                    LiftShape(index: lifts.firstIndex { $0.key == item.lift.key } ?? 0).fill(item.lift.colour.colour)
+                    LiftShape(index: lifts.firstIndex { $0.key == item.lift.key } ?? 0).fill(item.lift.shownColour)
                         .frame(width: isEnd ? 9 : 6, height: isEnd ? 9 : 6)
                 }
                 .accessibilityHidden(true)
@@ -277,7 +277,7 @@ private struct OneRepMaxTab: View {
                     .symbolSize(0)
                     .accessibilityHidden(true)
                     .annotation(position: .top, alignment: .trailing, spacing: 8) {
-                        Text(item.lift.name).font(.footnote.weight(.semibold)).foregroundStyle(item.lift.colour.colour)
+                        Text(item.lift.name).font(.footnote.weight(.semibold)).foregroundStyle(item.lift.shownColour)
                     }
             }
             LineMark(x: .value("Date", item.record.date), y: .value("Weight (kg)", item.record.kilograms))

@@ -14,6 +14,8 @@ import Observation
 /// them, saves once per change and undoes the whole change if any part fails.
 struct TrainingRepository {
     let context: ModelContext
+    /// Whether a set heavier than the exercise's 1RM raises it.
+    var raisesMaxes = Appearance.shared.custom.raisesMaxes
 
     /// Saves the completed sets from a programme day. A second save of the same day
     /// adds to the same workout.
@@ -21,10 +23,12 @@ struct TrainingRepository {
     func saveDay(_ entries: [WorkoutExercise], plan: TrainingPlan, sessionID: UUID, startedAt: Date,
                  now: Date = .now, saveLoadsToPlan: Bool = false) throws -> WorkoutSession {
         try commit { () throws -> WorkoutSession in
+            let old = try SessionEntry.find(sessionID, in: context)?.exercises() ?? []
             let session = try SessionEntry.append(entries, plan: plan, sessionID: sessionID,
                                                   startedAt: startedAt, now: now, in: context)
             if saveLoadsToPlan { try Self.copyLoads(from: entries, to: plan, at: now) }
             try WorkoutSetIndex.update(session, in: context)
+            try updateMaxes(from: old, startedAt: session.startedAt, to: session)
             return session
         }
     }
@@ -37,9 +41,11 @@ struct TrainingRepository {
     func saveSets(_ sets: [(movement: WorkoutExercise, set: LoggedSet)], plan: TrainingPlan, sessionID: UUID,
                   startedAt: Date, now: Date = .now) throws -> WorkoutSession {
         try commit { () throws -> WorkoutSession in
+            let old = try SessionEntry.find(sessionID, in: context)?.exercises() ?? []
             let session = try SessionEntry.add(sets, plan: plan, sessionID: sessionID, startedAt: startedAt,
                                                now: now, in: context)
             try WorkoutSetIndex.update(session, in: context)
+            try updateMaxes(from: old, startedAt: session.startedAt, to: session)
             return session
         }
     }
@@ -79,6 +85,8 @@ struct TrainingRepository {
         try commit { () throws -> Void in
             if let copy {
                 let existing = try SessionEntry.find(copy.id, in: context)
+                let old = (try? existing?.exercises()) ?? []
+                let oldStart = existing?.startedAt ?? copy.startedAt
                 let session = existing ?? WorkoutSession()
                 if existing == nil {
                     session.id = copy.id
@@ -89,6 +97,7 @@ struct TrainingRepository {
                 session.notes = copy.notes
                 session.exerciseData = copy.exerciseData
                 try WorkoutSetIndex.update(session, in: context)
+                try updateMaxes(from: old, startedAt: oldStart, to: session)
             }
             if let movements { plan.movements = movements }
         }
@@ -102,8 +111,11 @@ struct TrainingRepository {
     private func change(_ sessionID: UUID, _ edit: (inout [WorkoutExercise]) -> Void) throws {
         try commit { () throws -> Void in
             guard let session = try SessionEntry.find(sessionID, in: context) else { throw CocoaError(.fileNoSuchFile) }
-            var movements = try session.exercises()
+            let old = try session.exercises()
+            var movements = old
             edit(&movements)
+            try RaisedMax.update(from: old, startedAt: session.startedAt, to: movements, startedAt: session.startedAt,
+                                 raises: raisesMaxes, in: context)
             if movements.allSatisfy({ $0.sets.isEmpty }) {
                 try WorkoutSetIndex.remove(session.id, in: context)
                 context.delete(session)
@@ -117,19 +129,31 @@ struct TrainingRepository {
     func updateWorkout(_ session: WorkoutSession, start: Date, end: Date, notes: String,
                        exercises: [WorkoutExercise]) throws {
         try commit { () throws -> Void in
+            // A damaged workout can still be replaced or deleted.
+            let old = (try? session.exercises()) ?? []
+            let oldStart = session.startedAt
             try session.replaceExercises(exercises)
             session.startedAt = start
             session.finishedAt = end
             session.notes = notes
             try WorkoutSetIndex.update(session, in: context)
+            try updateMaxes(from: old, startedAt: oldStart, to: session)
         }
     }
 
     func deleteWorkout(_ session: WorkoutSession) throws {
         try commit { () throws -> Void in
+            let old = (try? session.exercises()) ?? []
+            try RaisedMax.update(from: old, startedAt: session.startedAt, to: [], startedAt: session.startedAt,
+                                 raises: raisesMaxes, in: context)
             try WorkoutSetIndex.remove(session.id, in: context)
             context.delete(session)
         }
+    }
+
+    private func updateMaxes(from old: [WorkoutExercise], startedAt oldStart: Date, to session: WorkoutSession) throws {
+        try RaisedMax.update(from: old, startedAt: oldStart, to: session.exercises(), startedAt: session.startedAt,
+                             raises: raisesMaxes, in: context)
     }
 
     /// Adds a workout read from a backup. The caller saves, so a restore stays one change.
