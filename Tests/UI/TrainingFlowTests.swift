@@ -602,10 +602,12 @@ final class TrainingFlowTests: XCTestCase {
         reveal(squat).tap()
         XCTAssertTrue(app.buttons["Violet"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.buttons["Violet"].isSelected)
-        pickAnyColour("Colour picker, lift")
+        XCUIDevice.shared.appearance = .dark
+        pickAnyColour("Colour picker, lift, dark")
         back()
         XCTAssertTrue(reveal(squat).label.contains("custom"), squat.label)
-        screenshot("Lift colours")
+        screenshot("Lift colours, dark")
+        XCUIDevice.shared.appearance = .light
         back()
 
         reveal(button(startingWith: "Program days")).tap()
