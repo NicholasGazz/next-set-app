@@ -462,8 +462,12 @@ final class TrainingFlowTests: XCTestCase {
                                                   "Next Set auto", "Next Set auto")).firstMatch
         let found = file.waitForExistence(timeout: 8)
         screenshot("Files window")
-        if found { file.tap() } else { first.tap() }
-        XCTAssertTrue(app.staticTexts["This backup can be restored"].waitForExistence(timeout: 15))
+        // The tap above opens the file itself when the window was only slow to show that it was in the folder already.
+        let result = app.staticTexts["This backup can be restored"]
+        if !result.waitForExistence(timeout: 2) {
+            if found { file.tap() } else { first.tap() }
+        }
+        XCTAssertTrue(result.waitForExistence(timeout: 15))
         app.buttons["Done"].tap()
 
         // Choosing a folder reaches the app too. This one is refused because it's inside Next Set.
@@ -511,7 +515,8 @@ final class TrainingFlowTests: XCTestCase {
         openSettings("Stats and records")
         let toggle = app.switches["stats.raisesMaxes"].firstMatch
         reveal(toggle)
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        // As long as a finger's touch. Its shortest tap can be over before a busy simulator's switch sees it.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 0.1)
         let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
         XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 6), .completed, "The setting didn’t turn on")
         screenshot("1RM updates")
@@ -546,18 +551,10 @@ final class TrainingFlowTests: XCTestCase {
 
     /// The colour picker is iOS's own page, so any place on its grid will do.
     private func pickAnyColour(_ title: String) {
-        // In a list its frame is the whole row, so tap the round button at the right end of it.
-        let well = reveal(app.descendants(matching: .any).matching(identifier: "colour.pick").firstMatch)
-        let end = well.frame.width > 100 ? 1 - 36 / well.frame.width : 0.5
-        well.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)).tap()
+        reveal(app.buttons["colour.pick"].firstMatch).tap()
         let close = app.buttons.matching(NSPredicate(format: "label ==[c] 'close'")).firstMatch
-        if !close.waitForExistence(timeout: 10) {
-            // Says whether it was only slow, or the tap was lost.
-            let late = close.waitForExistence(timeout: 40)
-            if !late { well.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)).tap() }
-            let second = close.waitForExistence(timeout: 20)
-            return XCTFail("The colour picker didn’t open in 10 seconds. After 50: \(late). After a second tap: \(second).")
-        }
+        // The first one on a fresh simulator can take 10 seconds to load.
+        XCTAssertTrue(close.waitForExistence(timeout: 25), "The colour picker didn’t open")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.62)).tap()
         screenshot(title)
         close.tap()

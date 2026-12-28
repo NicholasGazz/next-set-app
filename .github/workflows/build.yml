@@ -108,7 +108,7 @@ jobs:
             xcrun simctl spawn "$device" defaults write "$domain" DidShowContinuousPathIntroduction -bool true || true
           done
           # "[record]" in the commit message notes what the app is doing every 20 seconds, so a freeze can be traced.
-          # It pauses the app while it looks, and taps were lost around it, so it's off otherwise.
+          # It slows the app while it looks, so it's off otherwise.
           mkdir -p build/app-activity
           watcher=""
           if [[ "$MESSAGE" == *"[record]"* ]]; then

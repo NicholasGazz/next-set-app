@@ -5,7 +5,7 @@ from pathlib import Path
 
 APPLE = "SwiftUI|SwiftData|Charts|UIKit|PhotosUI|AVFoundation|LocalAuthentication|UserNotifications|UniformTypeIdentifiers|ImageIO|CryptoKit|CommonCrypto|Security|HealthKit"
 # Files that are nearly all Apple calls. PlatformStandIn.swift declares what the rest of the app uses from them.
-SKIP = {"FilePicker.swift", "ProtectedBackup.swift", "BackupArchive.swift", "HealthLink.swift", "AppSigning.swift", "DashboardTestData.swift",
+SKIP = {"FilePicker.swift", "ColourPicker.swift", "ProtectedBackup.swift", "BackupArchive.swift", "HealthLink.swift", "AppSigning.swift", "DashboardTestData.swift",
         "ProgressPhotoCamera.swift"}
 
 

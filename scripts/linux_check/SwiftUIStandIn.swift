@@ -135,6 +135,8 @@ struct Color: ShapeStyle, View, Leaf, Hashable {
 }
 struct HierarchicalShapeStyle: ShapeStyle { static let primary = Self(), secondary = Self(), tertiary = Self() }
 struct TintShapeStyle: ShapeStyle {}
+struct AngularGradient: ShapeStyle, View, Leaf { init(colors: [Color], center: UnitPoint) {} }
+extension Color { static let red = Color(rgb: 0xFF0000), yellow = Color(rgb: 0xFFFF00), green = Color(rgb: 0x00FF00), cyan = Color(rgb: 0x00FFFF), blue = Color(rgb: 0x0000FF), purple = Color(rgb: 0xFF00FF) }
 struct LinearGradient: ShapeStyle, View, Leaf { init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {} }
 struct Material: ShapeStyle { static let regularMaterial = Self(), thinMaterial = Self(), bar = Self() }
 struct AnyShapeStyle: ShapeStyle { init<S: ShapeStyle>(_ s: S) {} }

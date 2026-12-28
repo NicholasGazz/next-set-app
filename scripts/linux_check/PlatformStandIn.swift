@@ -7,6 +7,7 @@ import Observation
     static func folder() async -> URL? { nil }
     nonisolated static func discard(_ url: URL) {}
 }
+@MainActor enum ColourPicker { static func show(title: String, start: Color, pick: @escaping (Color) -> Void) {} }
 enum AppSigning: String { case matches = "Matches", differs = "Doesn’t match", unknown = "Not found"; static let current = AppSigning.unknown }
 enum BackupArchive {
     static let photoLimit = 64 * 1024 * 1024

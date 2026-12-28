@@ -42,7 +42,8 @@ import UniformTypeIdentifiers
         return url
     }
 
-    private static func topController() -> UIViewController? {
+    /// What is on the screen now, to open a window over.
+    static func topController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         var top = scene?.keyWindow?.rootViewController

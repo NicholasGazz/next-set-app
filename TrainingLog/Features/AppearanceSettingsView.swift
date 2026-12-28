@@ -477,10 +477,8 @@ struct ColourList<Item: Hashable>: View {
                         Button { pick(picked.hex) } label: { row(shown, "Custom colour", chosen: picked.on) }
                             .buttonStyle(PressStyle())
                             .accessibilityAddTraits(picked.on ? .isSelected : [])
-                    } else {
-                        Text("Custom colour").frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).accessibilityHidden(true)
                     }
-                    ColourWell(hex: picked?.hex, start: colour(selection), pick: pick)
+                    ColourWell(title: picked == nil ? "Custom colour" : nil, hex: picked?.hex, start: colour(selection), pick: pick)
                 }
             } footer: {
                 Note(hint + " A custom colour is made a little darker or lighter if it would be hard to read on your theme.")
@@ -503,19 +501,35 @@ struct ColourList<Item: Hashable>: View {
     }
 }
 
-/// The iPhone's colour picker, behind its round button.
+/// Opens the iPhone's colour picker.
 struct ColourWell: View {
+    /// The whole row opens the picker when it has a title.
+    var title: String?
     /// The colour picked earlier. Without one the picker opens on `start`.
     let hex: String?
     let start: Color
     let pick: (String) -> Void
+    private static let rainbow = [Color.red, .yellow, .green, .cyan, .blue, .purple, .red]
+    private var shown: Color { Color.rgb(hex: hex).map { Color(rgb: $0) } ?? start }
 
     var body: some View {
-        ColorPicker("Pick a custom colour", selection: Binding {
-            Color.rgb(hex: hex).map { Color(rgb: $0) } ?? start
-        } set: { pick($0.hexString) }, supportsOpacity: false)
-            .labelsHidden()
-            .frame(minWidth: 44, minHeight: 44)
-            .accessibilityIdentifier("colour.pick")
+        Button {
+            ColourPicker.show(title: "Pick a custom colour", start: shown) { pick($0.hexString) }
+        } label: {
+            HStack(spacing: 12) {
+                if let title {
+                    Text(title).foregroundStyle(Color.primary)
+                    Spacer(minLength: 0)
+                }
+                Circle().fill(shown).padding(5)
+                    .overlay { Circle().strokeBorder(AngularGradient(colors: Self.rainbow, center: .center), lineWidth: 3) }
+                    .frame(width: 28, height: 28)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Pick a custom colour")
+        .accessibilityIdentifier("colour.pick")
     }
 }
