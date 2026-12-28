@@ -107,19 +107,23 @@ jobs:
           for domain in com.apple.keyboard.preferences com.apple.Preferences; do
             xcrun simctl spawn "$device" defaults write "$domain" DidShowContinuousPathIntroduction -bool true || true
           done
-          # Notes what the app is doing every 20 seconds, so a freeze can be traced.
+          # "[record]" in the commit message notes what the app is doing every 20 seconds, so a freeze can be traced.
+          # It pauses the app while it looks, and taps were lost around it, so it's off otherwise.
           mkdir -p build/app-activity
-          (while sleep 20; do
-            pid=$(pgrep -nf 'TrainingLog.app/TrainingLog( |$)') || continue
-            sample "$pid" 1 -mayDie -file build/sample.txt >/dev/null 2>&1 || continue
-            head -c 150000 build/sample.txt > "build/app-activity/$(date -u +%H%M%S).txt"
-          done) &
-          watcher=$!
+          watcher=""
+          if [[ "$MESSAGE" == *"[record]"* ]]; then
+            (while sleep 20; do
+              pid=$(pgrep -nf 'TrainingLog.app/TrainingLog( |$)') || continue
+              sample "$pid" 1 -mayDie -file build/sample.txt >/dev/null 2>&1 || continue
+              head -c 150000 build/sample.txt > "build/app-activity/$(date -u +%H%M%S).txt"
+            done) &
+            watcher=$!
+          fi
           xcodebuild test -project TrainingLog.xcodeproj -scheme TrainingLog \
             -destination "platform=iOS Simulator,id=$device" $only \
             -parallel-testing-enabled NO -derivedDataPath build/simulator \
             -resultBundlePath build/interface.xcresult > build/interface-tests.log 2>&1 || true
-          kill "$watcher" || true
+          if [ -n "$watcher" ]; then kill "$watcher" || true; fi
           grep -E "error:|failed|passed|Executed|TEST (SUCCEEDED|FAILED)" build/interface-tests.log || true
           grep -q "TEST SUCCEEDED" build/interface-tests.log
       # Runs after a failure too, so a failed test still leaves its pictures.

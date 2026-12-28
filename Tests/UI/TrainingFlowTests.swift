@@ -71,6 +71,9 @@ final class TrainingFlowTests: XCTestCase {
         field.tap()
         let old = (field.value as? String ?? "").count
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old) + text)
+        // A slow Mac can still give the value from before the typing.
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+        _ = XCTWaiter.wait(for: [typed], timeout: 6)
         XCTAssertEqual(field.value as? String, text)
     }
 

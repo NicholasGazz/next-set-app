@@ -254,7 +254,10 @@ private struct OneRepMaxTab: View {
             ChartLookup.envelope(points.filter { $0.lift.key == lift.key }, limit: 120) { $0.record.kilograms }
         }.sorted { $0.record.date < $1.record.date } : points
         // Each line carries its name on its latest point, so there is no key to match colours against.
-        let longRange = (points.map(\.record.date).max() ?? .now).timeIntervalSince(points.map(\.record.date).min() ?? .now) > 330 * 86_400
+        let days = (points.map(\.record.date).max() ?? .now).timeIntervalSince(points.map(\.record.date).min() ?? .now) / 86_400
+        // Within a few months, several labels can fall in the same month.
+        let label: Date.FormatStyle = days > 330 ? .dateTime.month(.abbreviated).year(.twoDigits)
+            : days > 120 ? .dateTime.month(.abbreviated) : .dateTime.day().month(.abbreviated)
         let ends = Set(lifts.compactMap { lift in visible.last { $0.lift.key == lift.key }?.id })
         return Chart(visible) { item in
             if selectedKey != nil {
@@ -297,7 +300,7 @@ private struct OneRepMaxTab: View {
             AxisMarks(values: .automatic(desiredCount: textSize.isAccessibilitySize ? 2 : 3)) { value in
                 if let date = value.as(Date.self) {
                     AxisValueLabel(anchor: .topTrailing) {
-                        Text(date, format: longRange ? .dateTime.month(.abbreviated).year(.twoDigits) : .dateTime.month(.abbreviated))
+                        Text(date, format: label)
                             .foregroundStyle(DashboardStyle.secondary).fixedSize()
                     }
                 }
