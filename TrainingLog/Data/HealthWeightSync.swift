@@ -83,6 +83,31 @@ enum HealthWeights {
         try context.save()
     }
 
+    /// Puts every weigh-in in line, oldest first. Health replaces the ones this app sent before, so only those
+    /// it got some other way end up there twice. Returns how many there are.
+    @discardableResult
+    static func queueAll(in context: ModelContext, defaults: UserDefaults = .standard) throws -> Int {
+        let rows = try context.fetch(FetchDescriptor<WeighIn>(sortBy: [SortDescriptor(\.recordedAt)]))
+        let waiting = Dictionary(try context.fetch(FetchDescriptor<HealthWeightChange>()).map { ($0.weighInID, $0) }) { first, _ in first }
+        // Up to now, not past it: Health ignores a correction with a version below the one it has.
+        let start = now - Int64(rows.count)
+        for (place, row) in rows.enumerated() {
+            let revision = max(start + Int64(place), (waiting[row.id]?.revision ?? 0) + 1)
+            if let change = waiting[row.id] {
+                change.kilograms = row.kilograms
+                change.recordedAt = row.recordedAt
+                change.revision = revision
+            } else {
+                context.insert(HealthWeightChange(weighInID: row.id, kilograms: row.kilograms, recordedAt: row.recordedAt, revision: revision))
+            }
+        }
+        try context.save()
+        let managed = defaults.stringArray(forKey: managedKey) ?? []
+        let known = Set(managed)
+        defaults.set(managed + rows.map(\.id.uuidString).filter { !known.contains($0) }, forKey: managedKey)
+        return rows.count
+    }
+
     /// Call before the save that stores the weigh-in, so both are stored or neither is.
     static func saved(_ row: WeighIn, isNew: Bool, in context: ModelContext, defaults: UserDefaults = .standard) throws {
         if isNew {
@@ -118,7 +143,10 @@ enum HealthWeights {
         try context.fetch(FetchDescriptor<HealthWeightChange>(predicate: #Predicate { $0.weighInID == id })).first
     }
 
-    /// Sends everything that is waiting. One that fails keeps waiting and doesn't hold up the rest.
+    /// iOS isn't letting the app save weight at all.
+    struct Refused: Error {}
+
+    /// Sends everything that is waiting. One that fails keeps waiting and doesn't hold up the rest, unless none can go.
     @MainActor
     static func send(in context: ModelContext, to health: any WeightDestination,
                      defaults: UserDefaults = .standard) async throws {
@@ -144,6 +172,8 @@ enum HealthWeights {
                     context.delete(sent)
                     try context.save()
                 }
+            } catch let refused as Refused {
+                throw refused
             } catch {
                 problem = problem ?? error
             }

@@ -311,7 +311,7 @@ struct DayLogView: View {
                 if let caption { Text(caption).font(.caption2.weight(.medium)) }
             }
             .frame(maxWidth: .infinity, minHeight: 44)
-            .foregroundStyle(filled ? .white : accent.accent)
+            .foregroundStyle(filled ? accent.ink : accent.accent)
             .background(filled ? accent.fill : DashboardStyle.field, in: RoundedRectangle(cornerRadius: DashboardStyle.radius(12)))
             .contentShape(Rectangle())
         }
@@ -717,7 +717,7 @@ struct DayLogView: View {
                 .background(DashboardStyle.field, in: RoundedRectangle(cornerRadius: DashboardStyle.radius(11)))
             Button("Update") { applyCorrection() }
                 .padding(.horizontal, 12).frame(minHeight: 44)
-                .foregroundStyle(filled ? .white : accent.accent)
+                .foregroundStyle(filled ? accent.ink : accent.accent)
                 .background(filled ? accent.fill : DashboardStyle.field, in: RoundedRectangle(cornerRadius: DashboardStyle.radius(11)))
                 .opacity(canSave(row.id) ? 1 : 0.45)
                 .disabled(!canSave(row.id))

@@ -14,11 +14,13 @@ final class HealthTests: XCTestCase {
         var entries: [UUID: Entry] = [:]
         var versions: [UUID: Int64] = [:]
         var failing: Set<UUID> = []
+        var refusing = false
         var calls = 0
         var duringSave: (() throws -> Void)?
 
         func save(_ kilograms: Double, at date: Date, id: UUID, version: Int64) async throws {
             calls += 1
+            if refusing { throw HealthWeights.Refused() }
             if failing.contains(id) { throw CocoaError(.featureUnsupported) }
             // Health ignores an entry that isn't newer than the one it has.
             if version > versions[id] ?? 0 {
@@ -192,6 +194,54 @@ final class HealthTests: XCTestCase {
         XCTAssertNil(health.entries[before.id], "From before connecting")
         // From now on they follow corrections, like any other.
         XCTAssertTrue(HealthWeights.isManaged(missed[0].id, defaults: defaults))
+    }
+
+    @MainActor
+    func testSendingAllReachesEveryWeighInOnce() async throws {
+        let container = try store(), context = ModelContext(container), health = FakeHealth()
+        for (days, kilograms) in [(-2.0, 90.0), (-1.0, 89.0)] {
+            context.insert(WeighIn(kilograms: kilograms, recordedAt: date.addingTimeInterval(days * 86_400)))
+        }
+        try context.save()
+        try HealthWeights.connect(in: context, defaults: defaults)
+        let sent = try add(88, to: context)
+        try await HealthWeights.send(in: context, to: health, defaults: defaults)
+        XCTAssertEqual(health.entries.count, 1)
+
+        XCTAssertEqual(try HealthWeights.queueAll(in: context, defaults: defaults), 3)
+        try await HealthWeights.send(in: context, to: health, defaults: defaults)
+        XCTAssertEqual(health.entries.values.map(\.kilograms).sorted(), [88, 89, 90], "The one already sent isn't doubled")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(health.versions.values.max()), Int64(Date.now.timeIntervalSince1970 * 1000),
+                                 "A version from the future would make Health ignore the next correction")
+        XCTAssertTrue(try waiting(context).isEmpty)
+        XCTAssertEqual(defaults.double(forKey: HealthWeights.lastWeightKey), 88, "The latest goes last")
+        XCTAssertEqual(Set(defaults.stringArray(forKey: HealthWeights.managedKey) ?? []).count, 3)
+        XCTAssertEqual(defaults.stringArray(forKey: HealthWeights.managedKey)?.count, 3)
+
+        // Versions are in milliseconds, and nobody corrects a weigh-in within one.
+        try await Task.sleep(for: .milliseconds(5))
+        try correct(sent, to: 87, in: context)
+        XCTAssertEqual(try HealthWeights.queueAll(in: context, defaults: defaults), 3)
+        XCTAssertEqual(try waiting(context).count, 3, "One waiting already isn't put in line twice")
+        try await HealthWeights.send(in: context, to: health, defaults: defaults)
+        XCTAssertEqual(health.entries.values.map(\.kilograms).sorted(), [87, 89, 90])
+    }
+
+    @MainActor
+    func testSendingStopsWhenSavingIsRefused() async throws {
+        let container = try store(), context = ModelContext(container), health = FakeHealth()
+        try HealthWeights.connect(in: context, defaults: defaults)
+        for kilograms in [90.0, 89, 88] { _ = try add(kilograms, to: context) }
+        health.refusing = true
+        do {
+            try await HealthWeights.send(in: context, to: health, defaults: defaults)
+            XCTFail("It should say it was refused")
+        } catch { XCTAssertTrue(error is HealthWeights.Refused) }
+        XCTAssertEqual(health.calls, 1, "The rest would be refused too")
+        XCTAssertEqual(try waiting(context).count, 3)
+        health.refusing = false
+        try await HealthWeights.send(in: context, to: health, defaults: defaults)
+        XCTAssertEqual(health.entries.count, 3)
     }
 
     @MainActor

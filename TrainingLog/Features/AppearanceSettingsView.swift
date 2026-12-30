@@ -24,7 +24,7 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     var label: String { self == .original ? "Blue" : rawValue }
 
     var accent: Color {
-        if self == .custom, let rgb = Color.rgb(hex: Appearance.shared.custom.customAccent) { return PickedColour.colour(rgb) }
+        if self == .custom, let rgb = Color.rgb(hex: Appearance.shared.custom.customAccent) { return Color(rgb: rgb) }
         return DashboardStyle.adaptive(hexes)
     }
 
@@ -65,28 +65,13 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Button fill behind white text.
-    var fill: Color {
-        if self == .custom, let rgb = Color.rgb(hex: Appearance.shared.custom.customAccent) {
-            return Color(rgb: Self.readable(rgb))
-        }
-        return DashboardStyle.adaptive(fillHexes)
-    }
+    /// Button fill, behind `ink`.
+    var fill: Color { self == .custom ? accent : DashboardStyle.adaptive(fillHexes) }
 
-    /// A picked colour, darkened until white text on it reaches 4.5:1.
-    static func readable(_ rgb: UInt32) -> UInt32 {
-        let parts = [16, 8, 0].map { Double((rgb >> $0) & 255) / 255 }
-        var share = 0.6
-        while share > 0.05 {
-            let shade = parts.map { ($0 * share * 255).rounded() / 255 }
-            let linear = shade.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
-            let brightness = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
-            if 1.05 / (brightness + 0.05) >= 4.5 {
-                return shade.reduce(0) { $0 << 8 | UInt32(($1 * 255).rounded()) }
-            }
-            share -= 0.05
-        }
-        return 0x111318
+    /// Words on a filled button.
+    var ink: Color {
+        guard self == .custom, let rgb = Color.rgb(hex: Appearance.shared.custom.customAccent) else { return .white }
+        return Color(rgb: PickedColour.ink(on: rgb))
     }
 
     var fillHexes: (UInt32, UInt32) {
@@ -482,7 +467,7 @@ struct ColourList<Item: Hashable>: View {
                     ColourWell(title: picked == nil ? "Custom colour" : nil, hex: picked?.hex, start: colour(selection)) { picking = true }
                 }
             } footer: {
-                Note(hint + " A custom colour is made a little darker or lighter if it would be hard to read on your theme.")
+                Note(hint + " A custom colour is used exactly as you pick it, so words in a pale one can be hard to read on a light theme, and in a dark one on a dark theme.")
             }
         }
         .navigationTitle(title)

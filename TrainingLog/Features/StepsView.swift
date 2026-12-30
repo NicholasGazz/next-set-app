@@ -414,6 +414,9 @@ struct HealthSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var missed = 0
     @State private var problem: String?
+    @State private var confirming = false
+    @State private var sent: String?
+    @Query private var weighIns: [WeighIn]
 
     var body: some View {
         ThemedList {
@@ -423,7 +426,7 @@ struct HealthSettingsView: View {
                 Section {
                     Toggle("Send weigh-ins", isOn: $sendWeighIns).accessibilityIdentifier("health.send")
                 } footer: {
-                    Note("A weigh-in goes to Health when you save it. If you edit or delete it later, Health changes too. Weigh-ins from before you connected aren’t sent, so none are doubled up.\(AppEdition.isBesideNextSet ? " Leave this off while Next Set is sending yours, or Health gets each one twice." : "")")
+                    Note("A weigh-in goes to Health when you save it. If you edit or delete it later, Health changes too. Weigh-ins from before you connected aren’t sent by themselves, so none are doubled up.\(AppEdition.isBesideNextSet ? " Leave this off while Next Set is sending yours, or Health gets each one twice." : "")")
                 }
                 if sendWeighIns && missed > 0 {
                     Section {
@@ -431,6 +434,20 @@ struct HealthSettingsView: View {
                             .accessibilityIdentifier("health.sendMissed")
                     } footer: {
                         Note("Logged while sending was off. Send them only if they aren’t in Health already, or it gets them twice.")
+                    }
+                }
+                if sendWeighIns && !weighIns.isEmpty {
+                    Section {
+                        Button(HealthLink.shared.sending ? "Sending…" : "Send all to Apple Health") { confirming = true }
+                            .disabled(HealthLink.shared.sending)
+                            .accessibilityIdentifier("health.sendAll")
+                            .confirmationDialog(sendAllTitle, isPresented: $confirming, titleVisibility: .visible) {
+                                Button("Send all", action: sendAll)
+                            } message: {
+                                Text("Any that Next Set already sent are replaced, not doubled. Any that got to Health another way, such as the old shortcut or another app, will be there twice.")
+                            }
+                    } footer: {
+                        Note("Every weigh-in in Next Set, including those from before you connected and from backups.")
                     }
                 }
                 Section {
@@ -465,6 +482,28 @@ struct HealthSettingsView: View {
         .alert("Weigh-ins not sent", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: { Text(problem ?? "") }
+        .alert("Weigh-ins sent", isPresented: Binding(get: { sent != nil }, set: { if !$0 { sent = nil } })) {
+            Button("OK") {}
+        } message: { Text(sent ?? "") }
+    }
+
+    private var sendAllTitle: String { weighIns.count == 1 ? "Send 1 weigh-in to Apple Health?" : "Send all \(weighIns.count) weigh-ins to Apple Health?" }
+
+    private func sendAll() {
+        let count: Int
+        do { count = try HealthWeights.queueAll(in: context) } catch {
+            problem = error.localizedDescription
+            return
+        }
+        countMissed()
+        Task {
+            await HealthLink.shared.sendWaiting(in: context, asked: true)
+            if let refused = HealthLink.shared.problem {
+                problem = refused + " They’ll be sent once Health takes them."
+            } else if (try? context.fetchCount(FetchDescriptor<HealthWeightChange>())) == 0 {
+                sent = count == 1 ? "Your weigh-in is in Apple Health." : "All \(count) weigh-ins are in Apple Health."
+            }
+        }
     }
 
     private func countMissed() { missed = (try? HealthWeights.missed(in: context).count) ?? 0 }

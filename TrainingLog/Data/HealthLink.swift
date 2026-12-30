@@ -74,7 +74,7 @@ final class HealthLink: WeightDestination {
                 problem = nil
             } catch {
                 checkPermission()
-                problem = weightRefused
+                problem = weightRefused || error is HealthWeights.Refused
                     ? await refusal()
                     : "Apple Health didn’t take it: \(error.localizedDescription)"
             }
@@ -87,7 +87,10 @@ final class HealthLink: WeightDestination {
                                       start: date, end: date,
                                       metadata: [HKMetadataKeySyncIdentifier: Self.identifier(id),
                                                  HKMetadataKeySyncVersion: NSNumber(value: version)])
-        try await store.save(sample)
+        do { try await store.save(sample) } catch let error as HKError
+            where error.code == .errorAuthorizationDenied || error.code == .errorAuthorizationNotDetermined {
+            throw HealthWeights.Refused()
+        }
     }
 
     func remove(id: UUID) async throws {

@@ -51,41 +51,19 @@ struct PickedColour: Codable, Hashable {
     /// The colour to show, or nil while a built-in one is in use.
     var shown: Color? { on ? preview : nil }
 
-    var preview: Color? { Color.rgb(hex: hex).map { Self.colour($0) } }
+    var preview: Color? { Color.rgb(hex: hex).map { Color(rgb: $0) } }
 
-    static func colour(_ rgb: UInt32, on theme: AppTheme = Appearance.shared.custom.theme) -> Color {
-        DashboardStyle.adaptive(readable(rgb, on: theme))
-    }
-
-    /// The picked colour for light and for dark. It is moved towards black or white only as far as small text needs:
-    /// 4.5:1 on the theme's background, cards and fields, and on the lit row.
-    static func readable(_ rgb: UInt32, on theme: AppTheme) -> (UInt32, UInt32) {
-        func fit(_ side: Int) -> UInt32 {
-            let backs = (0..<3).map { theme.hexes[$0 * 2 + side] }
-            let dark = Contrast.brightness(backs[1]) < 0.2
-            func shade(_ step: Int) -> UInt32 { mix(rgb, with: dark ? 0xFFFFFF : 0, share: Double(step) / 100) }
-            func fits(_ step: Int) -> Bool {
-                let colour = shade(step)
-                let lit = mix(backs[1], with: colour, share: DashboardStyle.litOpacity)
-                return (backs + [lit]).allSatisfy { Contrast.ratio(colour, $0) >= 4.5 }
-            }
-            // Further towards black or white is always easier to read, so halve the range each time.
-            var low = 0, high = 100
-            while low < high {
-                let middle = (low + high) / 2
-                if fits(middle) { high = middle } else { low = middle + 1 }
-            }
-            return shade(low)
-        }
-        return (fit(0), fit(1))
+    /// White or black, for a tick or a button's words on a picked colour: whichever stands out more. That is always 4.5:1 or better.
+    /// The colour itself is shown exactly as it was picked, in light and in dark (owner decision, 30 December 2026).
+    static func ink(on rgb: UInt32) -> UInt32 {
+        Contrast.ratio(0xFFFFFF, rgb) >= Contrast.ratio(0, rgb) ? 0xFFFFFF : 0
     }
 
     /// How strongly the lit row takes a picked accent: a little less where a pale one would make the grey text on it too faint.
     static func litOpacity(_ rgb: UInt32, on theme: AppTheme) -> Double {
-        let shown = readable(rgb, on: theme)
         func fits(_ share: Double) -> Bool {
-            [(shown.0, theme.hexes[2], DashboardStyle.secondaryHexes.0), (shown.1, theme.hexes[3], DashboardStyle.secondaryHexes.1)]
-                .allSatisfy { colour, card, grey in Contrast.ratio(grey, mix(card, with: colour, share: share)) >= 4.5 }
+            [(theme.hexes[2], DashboardStyle.secondaryHexes.0), (theme.hexes[3], DashboardStyle.secondaryHexes.1)]
+                .allSatisfy { card, grey in Contrast.ratio(grey, mix(card, with: rgb, share: share)) >= 4.5 }
         }
         return stride(from: DashboardStyle.litOpacity, to: 0.05, by: -0.01).first(where: fits) ?? 0.05
     }
@@ -529,6 +507,14 @@ struct CustomSettings: Codable, Equatable {
 
     /// The colour for done things, by the picker or by name.
     var highlightColour: Color { pickedHighlight?.shown ?? highlight.colour }
+
+    /// Ticks and dates drawn on that colour.
+    var highlightInk: Color {
+        guard let picked = pickedHighlight, picked.on, let rgb = Color.rgb(hex: picked.hex) else {
+            return DashboardStyle.adaptive(DashboardStyle.highlightInkHexes)
+        }
+        return Color(rgb: PickedColour.ink(on: rgb))
+    }
 
     mutating func choose(_ named: HighlightChoice) {
         highlight = named

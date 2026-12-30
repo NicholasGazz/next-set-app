@@ -388,6 +388,7 @@ struct BackupView: View {
     private enum Picking { case restore, check, folder }
 
     @Environment(\.modelContext) private var context
+    @Environment(\.appAccent) private var accent
     @AppStorage(PhotoPrivacy.preference) private var lockPhotos = false
     @AppStorage(BackupAge.key) private var lastBackup = 0.0
     @AppStorage(BackupSetting.on) private var automatic = false
@@ -490,7 +491,7 @@ struct BackupView: View {
                     Task { await backUpNow() }
                 } label: {
                     HStack(spacing: 8) {
-                        if service.running { ProgressView().tint(.white) }
+                        if service.running { ProgressView().tint(accent.ink) }
                         Text(service.running ? "Backing up…" : "Back up now")
                     }
                 }

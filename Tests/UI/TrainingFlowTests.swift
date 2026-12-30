@@ -620,6 +620,38 @@ final class TrainingFlowTests: XCTestCase {
         waitUntilGone(app.buttons["Custom colour"].firstMatch)
     }
 
+    /// Pale colours in light. They are used exactly as picked, so the pictures should show that and a dark tick on them.
+    func testAPaleCustomColourOnSetsAndButtons() {
+        openSettings("Look and feel")
+        for (row, cell) in [("Accent, ", "colour.cell.7.5"), ("Done, ", "colour.cell.7.11")] {
+            reveal(button(startingWith: row)).tap()
+            reveal(app.buttons["colour.pick"].firstMatch).tap()
+            let pale = app.buttons[cell].firstMatch
+            XCTAssertTrue(pale.waitForExistence(timeout: 10), "The colour picker didn’t open")
+            pale.tap()
+            app.buttons["colour.close"].firstMatch.tap()
+            waitUntilGone(pale)
+            XCTAssertTrue(reveal(app.buttons["Custom colour"].firstMatch).isSelected)
+            screenshot(row + "pale")
+            back()
+            XCTAssertTrue(reveal(button(startingWith: row)).label.contains("Custom"))
+        }
+        back()
+        back()
+        reveal(app.buttons["programme.day.Push day"]).tap()
+        let reps = app.textFields["day.reps.0"].firstMatch
+        XCTAssertTrue(reps.waitForExistence(timeout: 6))
+        reps.tap()
+        reps.typeText("9")
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["day.save"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Set 1 saved"].firstMatch.waitForExistence(timeout: 6))
+        screenshot("Set saved, pale")
+        back()
+        XCTAssertTrue(app.buttons["home.settings"].waitForExistence(timeout: 6))
+        screenshot("Home, pale")
+    }
+
     func testDayTileSize() {
         let day = app.buttons["programme.day.Leg day"]
         var heights: [CGFloat] = []

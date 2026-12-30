@@ -26,7 +26,7 @@ enum DashboardStyle {
     static var highlightColour: Color { custom.highlightColour }
     /// Text and icons drawn on the highlight colour.
     static let highlightInkHexes: (UInt32, UInt32) = (0xFFFFFF, 0x101114)
-    static let highlightInk = adaptive(highlightInkHexes)
+    static var highlightInk: Color { custom.highlightInk }
 
     /// Behind the next set and a chosen row: a little of the accent, or the design's own blue on its own cards.
     static func lit(_ accent: AccentChoice) -> Color {
@@ -123,7 +123,7 @@ struct DashboardAction: ButtonStyle {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, 12)
-            .foregroundStyle(primary ? .white : accent.accent)
+            .foregroundStyle(primary ? accent.ink : accent.accent)
             .background(primary ? accent.fill : DashboardStyle.field, in: RoundedRectangle(cornerRadius: radius))
             .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)

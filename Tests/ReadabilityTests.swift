@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TrainingLog
 
@@ -60,38 +61,32 @@ final class ReadabilityTests: XCTestCase {
         }
     }
 
-    /// The colour picker offers everything, so a picked colour is moved until it can be read.
-    func testAnyPickedColourCanBeReadOnEveryTheme() {
+    /// The colour picker offers everything and a picked colour isn't changed, so what is drawn on it has to suit it.
+    func testWhatIsDrawnOnAnyPickedColourCanBeRead() {
         let steps: [UInt32] = [0, 51, 102, 153, 204, 255]
         let picks = steps.flatMap { r in steps.flatMap { g in steps.map { r << 16 | g << 8 | $0 } } }
+        let worst = picks.map { contrast(parts(PickedColour.ink(on: $0)), parts($0)) }.min() ?? 0
+        XCTAssertGreaterThanOrEqual(worst, 4.5, "Tick or button words")
         for look in looks {
             let theme = AppTheme(rawValue: look.name.components(separatedBy: " ")[0])!
-            let card = parts(look.backs[1].colour)
-            var worst: [String: Double] = [:]
-            func note(_ text: UInt32, on back: [Double], _ name: String) {
-                worst[name] = min(worst[name] ?? 99, contrast(parts(text), back))
-            }
-            for rgb in picks {
-                let shown = pick(PickedColour.readable(rgb, on: theme), look.dark)
-                for back in look.backs { note(shown, on: parts(back.colour), back.name) }
+            let card = parts(look.backs[1].colour), grey = parts(pick(DashboardStyle.secondaryHexes, look.dark))
+            let faintest = picks.map { rgb -> Double in
                 let share = PickedColour.litOpacity(rgb, on: theme)
-                let lit = zip(parts(shown), card).map { $0 * share + $1 * (1 - share) }
-                note(shown, on: lit, "lit row")
-                note(pick(DashboardStyle.secondaryHexes, look.dark), on: lit, "secondary on lit row")
-                note(pick(DashboardStyle.highlightInkHexes, look.dark), on: parts(shown), "tick")
-            }
+                return contrast(grey, zip(parts(rgb), card).map { $0 * share + $1 * (1 - share) })
+            }.min() ?? 0
             // The app rounds the lit row to whole colours and this doesn't.
-            for (name, ratio) in worst { XCTAssertGreaterThanOrEqual(ratio, 4.48, "\(name), \(look.name)") }
+            XCTAssertGreaterThanOrEqual(faintest, 4.48, "Grey on the lit row, \(look.name)")
         }
     }
 
-    func testAPickedColourThatCanBeReadIsLeftAlone() {
-        XCTAssertEqual(PickedColour.readable(0x1655C9, on: .chalk).0, 0x1655C9)
-        XCTAssertEqual(PickedColour.readable(0x85B9FF, on: .midnight).1, 0x85B9FF)
-        let (light, dark) = PickedColour.readable(0xFF0000, on: .original)
-        XCTAssertNotEqual(light, dark, "One pick, darker on light and lighter on dark")
-        XCTAssertEqual(light & 0xFFFF, 0, "Still red")
-        XCTAssertEqual(dark >> 16, 0xFF, "Still red")
+    /// The owner picked a light mint for Done and got a dark green.
+    func testAPickedColourIsShownExactly() {
+        var settings = CustomSettings()
+        settings.pickHighlight("#78F08F")
+        XCTAssertEqual(settings.highlightColour, Color(rgb: 0x78F08F))
+        XCTAssertEqual(settings.highlightInk, Color(rgb: 0), "A dark tick on a pale colour")
+        settings.pickHighlight("#0B3D1E")
+        XCTAssertEqual(settings.highlightInk, Color(rgb: 0xFFFFFF))
     }
 
     /// The checks above trust the theme to say whether it's light or dark.
@@ -106,9 +101,6 @@ final class ReadabilityTests: XCTestCase {
         for accent in AccentChoice.swatches {
             check(accent.fillHexes.0, on: [1, 1, 1], "\(accent.rawValue) button, light")
             check(accent.fillHexes.1, on: [1, 1, 1], "\(accent.rawValue) button, dark")
-        }
-        for picked in [0xFFFFFF, 0xFFFF00, 0x00FF00, 0xFF0000, 0x000000, 0x8899AA] as [UInt32] {
-            check(AccentChoice.readable(picked), on: [1, 1, 1], "custom button \(String(picked, radix: 16))")
         }
         for done in HighlightChoice.allCases {
             check(DashboardStyle.highlightInkHexes.0, on: parts(done.hexes.0), "\(done.rawValue) tick, light")
