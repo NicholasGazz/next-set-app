@@ -13,6 +13,7 @@ final class HealthLink: WeightDestination {
     /// Why the last attempt to send didn't work.
     private(set) var problem: String?
     @ObservationIgnored private var sendAgain = false
+    @ObservationIgnored private var askedAgain = false
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let weight = HKQuantityType(.bodyMass)
     @ObservationIgnored private let stepCount = HKQuantityType(.stepCount)
@@ -37,13 +38,26 @@ final class HealthLink: WeightDestination {
         checkPermission()
     }
 
-    /// Settings can move to a new phone without Health's permission, so it is asked for again.
+    /// Settings can move to a new phone without Health's permission, and iOS can lose it, so it is asked for again.
     private func askIfNeeded() async throws {
-        if store.authorizationStatus(for: weight) == .notDetermined { try await askPermission() }
+        let status = store.authorizationStatus(for: weight)
+        let allowed: Bool? = status == .notDetermined ? nil : status == .sharingAuthorized
+        guard HealthWeights.shouldAsk(allowed: allowed, askedAgain: askedAgain) else { return }
+        askedAgain = true
+        // Steps can still be read without permission to save weight, so failing to ask again doesn't stop them.
+        if allowed == nil { try await askPermission() } else { try? await askPermission() }
     }
 
-    /// Sends the weigh-ins that are waiting, if sending is on.
-    func sendWaiting(in context: ModelContext) async {
+    /// Tells a refusal iOS keeps to from one it would still ask about.
+    private func refusal() async -> String {
+        let request = try? await store.statusForAuthorizationRequest(toShare: [weight], read: [stepCount])
+        let answer = request == .unnecessary ? " iOS says it has already asked, so it won’t ask again." : ""
+        return "Next Set isn’t allowed to save weight.\(answer) Open the Health app, tap your picture, then Apps, then \(AppEdition.name). Allow it to save Weight, not only to read it."
+    }
+
+    /// Sends the weigh-ins that are waiting, if sending is on. `asked` is for when the owner tapped something to send them.
+    func sendWaiting(in context: ModelContext, asked: Bool = false) async {
+        if asked { askedAgain = false }
         checkPermission()
         guard Self.isAvailable, HealthWeights.isSending() else { return }
         guard !sending else {
@@ -61,7 +75,7 @@ final class HealthLink: WeightDestination {
             } catch {
                 checkPermission()
                 problem = weightRefused
-                    ? "Next Set isn’t allowed to save weight. Open the Health app, tap your picture, then Apps, then \(AppEdition.name). Allow it to save Weight, not only to read it."
+                    ? await refusal()
                     : "Apple Health didn’t take it: \(error.localizedDescription)"
             }
         } while sendAgain

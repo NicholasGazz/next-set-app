@@ -48,6 +48,13 @@ enum HealthWeights {
         defaults.bool(forKey: connectedKey) && defaults.object(forKey: sendKey) as? Bool ?? sendsByDefault
     }
 
+    /// Whether to ask iOS for permission to save weight. `allowed` is nil when iOS says it hasn't been asked.
+    /// iOS 27 can say refused without its permission screen having been shown, so that is asked about as well.
+    /// iOS shows nothing if the owner did refuse, but once each time the app runs is enough.
+    static func shouldAsk(allowed: Bool?, askedAgain: Bool) -> Bool {
+        allowed == nil || (allowed == false && !askedAgain)
+    }
+
     /// Whether this weigh-in is one that Next Set keeps up to date in Health.
     static func isManaged(_ id: UUID, defaults: UserDefaults = .standard) -> Bool {
         defaults.stringArray(forKey: managedKey)?.contains(id.uuidString) == true

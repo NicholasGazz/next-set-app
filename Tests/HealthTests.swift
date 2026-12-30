@@ -126,6 +126,14 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(health.calls, 0)
     }
 
+    /// iOS 27 can say refused though its permission screen was never shown.
+    func testARefusalIsAskedAboutOnceMore() {
+        XCTAssertTrue(HealthWeights.shouldAsk(allowed: nil, askedAgain: false))
+        XCTAssertTrue(HealthWeights.shouldAsk(allowed: false, askedAgain: false))
+        XCTAssertFalse(HealthWeights.shouldAsk(allowed: false, askedAgain: true))
+        XCTAssertFalse(HealthWeights.shouldAsk(allowed: true, askedAgain: false))
+    }
+
     @MainActor
     func testTurningSendingOff() async throws {
         let container = try store()

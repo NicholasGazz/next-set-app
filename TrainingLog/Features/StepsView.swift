@@ -86,7 +86,7 @@ struct HealthWeightStatus: View {
 
     private func tryAgain() {
         Task {
-            await HealthLink.shared.sendWaiting(in: context)
+            await HealthLink.shared.sendWaiting(in: context, asked: true)
             problem = HealthLink.shared.problem
         }
     }
@@ -457,7 +457,7 @@ struct HealthSettingsView: View {
         }
         .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: sendWeighIns) { Task { await HealthLink.shared.sendWaiting(in: context) } }
+        .onChange(of: sendWeighIns) { Task { await HealthLink.shared.sendWaiting(in: context, asked: true) } }
         .task(id: scenePhase) {
             HealthLink.shared.checkPermission()
             countMissed()
@@ -473,7 +473,7 @@ struct HealthSettingsView: View {
         do { try HealthWeights.queueMissed(in: context) } catch { problem = error.localizedDescription }
         countMissed()
         Task {
-            await HealthLink.shared.sendWaiting(in: context)
+            await HealthLink.shared.sendWaiting(in: context, asked: true)
             // They stay in line, and go by themselves once Health takes them.
             if let refused = HealthLink.shared.problem { problem = refused }
         }

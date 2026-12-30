@@ -26,7 +26,7 @@ enum BackupArchive {
     var weightRefused = false
     func checkPermission() {}
     func connect(in: ModelContext) async throws {}
-    func sendWaiting(in: ModelContext) async {}
+    func sendWaiting(in: ModelContext, asked: Bool = false) async {}
     func steps(in: DateInterval) async throws -> [Date: Double] { [:] }
 }
 enum ProgressPhotoImage {
